@@ -1,0 +1,18 @@
+<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="60" cy="60" r="58" fill="#ffffff" stroke="#7a1f2b" stroke-width="3" />
+  <circle cx="60" cy="60" r="50" fill="none" stroke="#0b1f4d" stroke-width="1.5" />
+  <!-- Maharashtra map silhouette (simplified) -->
+  <path d="M45 35 L58 32 L68 38 L72 48 L70 58 L62 66 L52 68 L44 60 L40 48 Z" fill="#3d8b3d" opacity="0.85" />
+  <!-- Scales of justice -->
+  <g stroke="#16306e" stroke-width="1.8" fill="none">
+    <line x1="60" y1="72" x2="60" y2="92" />
+    <line x1="48" y1="78" x2="72" y2="78" />
+    <circle cx="48" cy="83" r="5" />
+    <circle cx="72" cy="83" r="5" />
+  </g>
+  <!-- Wheat border accents -->
+  <path d="M15 60 Q10 50 15 40" stroke="#c9a227" stroke-width="2" fill="none" />
+  <path d="M105 60 Q110 50 105 40" stroke="#c9a227" stroke-width="2" fill="none" />
+  <text x="60" y="20" text-anchor="middle" font-size="6" fill="#0b1f4d" font-family="Noto Sans Devanagari, sans-serif">महाराष्ट्र राज्य बाजार समिती</text>
+  <text x="60" y="105" text-anchor="middle" font-size="6" fill="#0b1f4d" font-family="Noto Sans Devanagari, sans-serif">एकता • सेवा • प्रगती</text>
+</svg>

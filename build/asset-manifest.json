@@ -1,0 +1,11 @@
+{
+  "files": {
+    "main.js": "/static/js/main.e0ddd387.js",
+    "static/media/logo.svg": "/static/media/logo.2956e3491b8ef358ef63266a16a14080.svg",
+    "index.html": "/index.html",
+    "main.e0ddd387.js.map": "/static/js/main.e0ddd387.js.map"
+  },
+  "entrypoints": [
+    "static/js/main.e0ddd387.js"
+  ]
+}

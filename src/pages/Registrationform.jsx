@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Box,
   Container,
@@ -14,11 +14,19 @@ import {
   Divider,
   Alert,
   InputAdornment,
+  Dialog,
+  DialogContent,
+  DialogActions,
 } from "@mui/material";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
+import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
+import HowToRegRoundedIcon from "@mui/icons-material/HowToRegRounded";
 import dayjs from "dayjs";
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { useAuth } from "../auth/AuthContext";
 
 // ---- Dropdown option lists (edit these to match your real lookup tables) ----
 const prefixOptions = ["श्री.", "श्रीमती", "कुमारी", "डॉ."];
@@ -46,24 +54,27 @@ const branchOptions = [
   { id: 3, name: "Nashik" },
   { id: 4, name: "Mumbai" },
 ];
+const SELECT_DEFAULT = "__select_default__";
+const selectPlaceholderProps = { displayEmpty: true };
+const isSelectionMade = (value) => value && value !== SELECT_DEFAULT;
 
 // Fields exactly mirror the `members` table columns (except member_id / inserted_ts,
 // which are set by the backend, not entered by the user).
 const initialState = {
   username: "",
   password: "",
-  prefix: "",
+  prefix: SELECT_DEFAULT,
   member_name_english: "",
   member_name_marathi: "",
-  role: "",
+  role: SELECT_DEFAULT,
   address: "",
   qualification: "",
   doj: null,
   dob: null,
-  gender: "",
+  gender: SELECT_DEFAULT,
   caste_name: "",
-  caste_category: "",
-  post_id: "",
+  caste_category: SELECT_DEFAULT,
+  post_id: SELECT_DEFAULT,
   profile_photo: null,
   pan: "",
   aadhar_no: "",
@@ -74,19 +85,52 @@ const initialState = {
   basic_pay: "",
   grade_pay: "",
   acc_no: "",
-  branch_id: "",
+  branch_id: SELECT_DEFAULT,
   uan: "",
   pf_no: "",
-  pf_branch_id: "",
+  pf_branch_id: SELECT_DEFAULT,
   email_id: "",
   handicap: false,
 };
 
-export default function RegistrationForm() {
+export default function RegistrationForm({ embedded = false }) {
+  const { auth, refreshAccessToken } = useAuth();
   const [formData, setFormData] = useState(initialState);
   const [errors, setErrors] = useState({});
   const [photoPreview, setPhotoPreview] = useState(null);
   const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error' | null
+  const [errorMessage, setErrorMessage] = useState("");
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const transliterationRequest = useRef(0);
+
+  useEffect(() => {
+    const englishName = formData.member_name_english.trim();
+    const requestId = ++transliterationRequest.current;
+
+    if (!englishName) {
+      setFormData((prev) => ({ ...prev, member_name_marathi: "" }));
+      return undefined;
+    }
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `https://inputtools.google.com/request?text=${encodeURIComponent(englishName)}&itc=mr-t-i0-und&num=1`
+        );
+        const result = await response.json();
+        const marathiName = result?.[1]?.[0]?.[1]?.[0];
+
+        if (requestId === transliterationRequest.current && marathiName) {
+          setFormData((prev) => ({ ...prev, member_name_marathi: marathiName }));
+          setErrors((prev) => ({ ...prev, member_name_marathi: "" }));
+        }
+      } catch {
+        // Validation will ask the user to retry if transliteration is unavailable.
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [formData.member_name_english]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -125,7 +169,7 @@ export default function RegistrationForm() {
     if (!formData.member_name_marathi.trim())
       newErrors.member_name_marathi = "मराठीत नाव आवश्यक आहे";
 
-    if (!formData.gender) newErrors.gender = "लिंग निवडा";
+    if (!isSelectionMade(formData.gender)) newErrors.gender = "लिंग निवडा";
     if (!formData.dob || !dayjs(formData.dob).isValid())
       newErrors.dob = "जन्मतारीख आवश्यक आहे";
     if (!formData.doj || !dayjs(formData.doj).isValid())
@@ -162,57 +206,174 @@ export default function RegistrationForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitStatus(null);
+    setErrorMessage("");
+    setConfirmationOpen(false);
 
     if (!validate()) {
       setSubmitStatus("error");
       return;
     }
 
-    // Build multipart form data because profile_photo is a file
-    const payload = new FormData();
-    Object.entries(formData).forEach(([key, value]) => {
-      if (value !== null && value !== undefined) payload.append(key, value);
-    });
+    // Build JSON payload mapping component state to backend API shape
+    const apiPayload = {
+      username: formData.username,
+      password: formData.password,
+      prefix: isSelectionMade(formData.prefix) ? formData.prefix : null,
+      memberNameEnglish: formData.member_name_english,
+      memberNameMarathi: formData.member_name_marathi,
+      role: isSelectionMade(formData.role) ? formData.role : null,
+      address: formData.address,
+      qualification: formData.qualification,
+      doj: formData.doj ? dayjs(formData.doj).format("YYYY-MM-DD") : null,
+      dob: formData.dob ? dayjs(formData.dob).format("YYYY-MM-DD") : null,
+      gender: isSelectionMade(formData.gender) ? formData.gender : null,
+      casteName: formData.caste_name,
+      casteCategory: isSelectionMade(formData.caste_category) ? formData.caste_category : null,
+      postId: isSelectionMade(formData.post_id) ? Number(formData.post_id) : null,
+      profilePhoto: formData.profile_photo ? formData.profile_photo.name : null,
+      pan: formData.pan,
+      aadharNo: formData.aadhar_no,
+      mobileNo2: formData.mobile_no2,
+      retirementAge: formData.retirement_age ? Number(formData.retirement_age) : null,
+      apmcId: formData.apmc_id,
+      payScale: formData.pay_scale,
+      basicPay: formData.basic_pay ? Number(formData.basic_pay) : null,
+      gradePay: formData.grade_pay ? Number(formData.grade_pay) : null,
+      accNo: formData.acc_no,
+      branchId: isSelectionMade(formData.branch_id) ? Number(formData.branch_id) : null,
+      uan: formData.uan,
+      pfNo: formData.pf_no,
+      pfBranchId: isSelectionMade(formData.pf_branch_id) ? Number(formData.pf_branch_id) : null,
+      emailId: formData.email_id,
+      handicap: !!formData.handicap,
+    };
 
     try {
-      // Replace this URL with your real backend registration endpoint
-      const response = await fetch("/api/members/register", {
-        method: "POST",
-        body: payload,
-      });
+      const submitRegistration = (accessToken) =>
+        fetch("/api/members/register", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify(apiPayload),
+        });
 
-      if (!response.ok) throw new Error("Server error");
+      // If Keycloak has just expired the access token, renew it and retry once.
+      let response = await submitRegistration(auth?.accessToken);
+      if (response.status === 401) {
+        const refreshedAuth = await refreshAccessToken();
+        response = await submitRegistration(refreshedAuth.accessToken);
+      }
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        let message = "";
+        try {
+          const details = JSON.parse(text);
+          message = details.message || details.error || details.detail || "";
+        } catch {
+          message = text;
+        }
+
+        const fallbackMessages = {
+          400: "भरलेली माहिती तपासा आणि पुन्हा प्रयत्न करा.",
+          401: "तुमचे सत्र संपले आहे. कृपया पुन्हा लॉग इन करा.",
+          403: "तुम्हाला सदस्य नोंदणीची परवानगी नाही.",
+          409: "ही सदस्य माहिती आधीच नोंदवलेली आहे.",
+          500: "सर्व्हरमध्ये तात्पुरती अडचण आहे. कृपया थोड्या वेळाने प्रयत्न करा.",
+        };
+        throw new Error(message || fallbackMessages[response.status] || `नोंदणी अयशस्वी झाली (त्रुटी ${response.status}).`);
+      }
 
       setSubmitStatus("success");
+      setConfirmationOpen(true);
       setFormData(initialState);
       setPhotoPreview(null);
     } catch (err) {
       console.error(err);
+      setErrorMessage(
+        err.message === "Failed to fetch"
+          ? "सर्व्हरशी संपर्क होऊ शकला नाही. कृपया सर्व्हर चालू आहे का ते तपासा."
+          : err.message || "नोंदणी करताना अनपेक्षित त्रुटी आली.",
+      );
       setSubmitStatus("error");
     }
   };
 
   return (
-    <Box sx={{ bgcolor: "background.hero", py: { xs: 4, md: 6 } }}>
-      <Container maxWidth="md">
-        <Paper elevation={2} sx={{ p: { xs: 3, md: 5 }, borderRadius: 2 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 3 }}>
-            <Avatar sx={{ bgcolor: "secondary.main" }}>
-              <PersonAddAlt1Icon />
-            </Avatar>
-            <Typography variant="h5" sx={{ color: "primary.main" }}>
-              सदस्य नोंदणी फॉर्म (Member Registration)
-            </Typography>
+    <Box
+      sx={{
+        minHeight: "100%",
+        py: embedded ? 0 : { xs: 3, md: 6 },
+        background: embedded ? "transparent" : "#f4f7f2",
+      }}
+    >
+      <Container maxWidth={embedded ? false : "lg"} disableGutters={embedded}>
+        <Paper
+          elevation={0}
+          sx={{
+            overflow: "hidden",
+            border: "1px solid",
+            borderColor: embedded ? "#dce7e2" : "rgba(11, 31, 77, 0.10)",
+            borderRadius: 2,
+            boxShadow: embedded ? "none" : "0 18px 45px rgba(11, 31, 77, 0.10)",
+          }}
+        >
+          <Box
+            sx={{
+              px: { xs: 2.5, md: 5 },
+              py: { xs: 3, md: 3.5 },
+              color: "common.white",
+              background: embedded ? "#176b59" : "linear-gradient(112deg, #071b42 0%, #0b1f4d 58%, #1f5b47 100%)",
+              display: "flex",
+              alignItems: { xs: "flex-start", sm: "center" },
+              justifyContent: "space-between",
+              gap: 2,
+              flexWrap: "wrap",
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+              <Avatar
+                sx={{
+                  width: 52,
+                  height: 52,
+                  bgcolor: "rgba(255,255,255,0.16)",
+                  border: "1px solid rgba(255,255,255,0.26)",
+                }}
+              >
+                <PersonAddAlt1Icon fontSize="large" />
+              </Avatar>
+              <Box>
+                <Typography variant="h5" sx={{ color: "inherit", lineHeight: 1.25 }}>
+                  सदस्य नोंदणी फॉर्म
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5, color: "rgba(255,255,255,0.78)" }}>
+                  Member Registration · सुरक्षित खाते निर्मिती
+                </Typography>
+              </Box>
+            </Box>
+            <Box
+              sx={{
+                px: 1.5,
+                py: 0.75,
+                borderRadius: 99,
+                bgcolor: "rgba(255,255,255,0.12)",
+                border: "1px solid rgba(255,255,255,0.20)",
+                fontSize: "0.8rem",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+              }}
+            >
+              * आवश्यक माहिती भरा
+            </Box>
           </Box>
 
-          {submitStatus === "success" && (
-            <Alert severity="success" sx={{ mb: 3 }}>
-              नोंदणी यशस्वीरीत्या सबमिट झाली!
-            </Alert>
-          )}
+          <Box sx={{ p: { xs: 2.5, sm: 3.5, md: 5 } }}>
+
           {submitStatus === "error" && (
             <Alert severity="error" sx={{ mb: 3 }}>
-              कृपया खालील त्रुटी तपासा किंवा पुन्हा प्रयत्न करा.
+              {errorMessage || "कृपया खालील त्रुटी तपासा किंवा पुन्हा प्रयत्न करा."}
             </Alert>
           )}
 
@@ -224,6 +385,17 @@ export default function RegistrationForm() {
               width: "100%",
               "& .MuiGrid-item": { minWidth: 0 },
               "& .MuiTextField-root": { minWidth: 0, width: "100%" },
+              "& .MuiOutlinedInput-root": {
+                borderRadius: 1.75,
+                bgcolor: "#fbfcfd",
+                transition: "background-color 160ms ease, box-shadow 160ms ease",
+                "&:hover": { bgcolor: "#fff" },
+                "&.Mui-focused": {
+                  bgcolor: "#fff",
+                  boxShadow: "0 0 0 3px rgba(61, 139, 61, 0.13)",
+                },
+              },
+              "& .MuiInputLabel-root.Mui-focused": { color: "secondary.dark" },
             }}
           >
             {/* ---- Login credentials ---- */}
@@ -269,11 +441,14 @@ export default function RegistrationForm() {
                   value={formData.prefix}
                   onChange={handleChange}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 160 } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {prefixOptions.map((opt) => (
                     <MenuItem key={opt} value={opt}>
                       {opt}
@@ -300,9 +475,12 @@ export default function RegistrationForm() {
                   label="नाव (मराठीत)"
                   name="member_name_marathi"
                   value={formData.member_name_marathi}
-                  onChange={handleChange}
                   error={!!errors.member_name_marathi}
-                  helperText={errors.member_name_marathi}
+                  helperText={
+                    errors.member_name_marathi ||
+                    "\u0907\u0902\u0917\u094d\u0930\u091c\u0940 \u0928\u093e\u0935\u093e\u0935\u0930\u0942\u0928 \u0906\u092a\u094b\u0906\u092a \u0924\u092f\u093e\u0930 \u0939\u094b\u0924\u0947"
+                  }
+                  InputProps={{ readOnly: true }}
                 />
               </Grid>
 
@@ -318,12 +496,15 @@ export default function RegistrationForm() {
                   error={!!errors.gender}
                   helperText={errors.gender}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 160 } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                   sx={{ minWidth: 0 }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {genderOptions.map((opt) => (
                     <MenuItem key={opt} value={opt}>
                       {opt}
@@ -370,12 +551,15 @@ export default function RegistrationForm() {
                   value={formData.caste_category}
                   onChange={handleChange}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 260 } },
                       MenuListProps: { sx: { whiteSpace: "normal" } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {casteCategoryOptions.map((opt) => (
                     <MenuItem key={opt} value={opt}>
                       {opt}
@@ -420,22 +604,36 @@ export default function RegistrationForm() {
               </Grid>
 
               <Grid item xs={12}>
-                <Button variant="outlined" component="label" size="small">
-                  प्रोफाईल फोटो अपलोड करा
-                  <input
-                    type="file"
-                    hidden
-                    accept="image/*"
-                    onChange={handlePhotoChange}
-                  />
-                </Button>
-                {photoPreview && (
+                <Box
+                  sx={{
+                    minHeight: 88,
+                    p: 1.5,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 2,
+                    border: "1px dashed",
+                    borderColor: "rgba(61, 139, 61, 0.46)",
+                    borderRadius: 2,
+                    bgcolor: "rgba(76, 175, 80, 0.035)",
+                  }}
+                >
                   <Avatar
-                    src={photoPreview}
-                    sx={{ width: 56, height: 56, mt: 1 }}
+                    src={photoPreview || undefined}
                     variant="rounded"
-                  />
-                )}
+                    sx={{ width: 56, height: 56, bgcolor: "rgba(61, 139, 61, 0.12)", color: "secondary.dark" }}
+                  >
+                    {!photoPreview && <CloudUploadOutlinedIcon />}
+                  </Avatar>
+                  <Box>
+                    <Button variant="outlined" component="label" size="small" startIcon={<CloudUploadOutlinedIcon />}>
+                      प्रोफाईल फोटो निवडा
+                      <input type="file" hidden accept="image/*" onChange={handlePhotoChange} />
+                    </Button>
+                    <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.75 }}>
+                      JPG किंवा PNG स्वरूपातील स्पष्ट फोटो अपलोड करा.
+                    </Typography>
+                  </Box>
+                </Box>
               </Grid>
             </Grid>
 
@@ -451,12 +649,15 @@ export default function RegistrationForm() {
                   value={formData.role}
                   onChange={handleChange}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 260 } },
                       MenuListProps: { sx: { whiteSpace: "normal" } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {roleOptions.map((opt) => (
                     <MenuItem key={opt} value={opt}>
                       {opt}
@@ -473,12 +674,15 @@ export default function RegistrationForm() {
                   value={formData.post_id}
                   onChange={handleChange}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 260 } },
                       MenuListProps: { sx: { whiteSpace: "normal" } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {postOptions.map((opt) => (
                     <MenuItem key={opt.id} value={opt.id}>
                       {opt.name}
@@ -592,12 +796,15 @@ export default function RegistrationForm() {
                   value={formData.branch_id}
                   onChange={handleChange}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 260 } },
                       MenuListProps: { sx: { whiteSpace: "normal" } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {branchOptions.map((opt) => (
                     <MenuItem key={opt.id} value={opt.id}>
                       {opt.name}
@@ -637,12 +844,15 @@ export default function RegistrationForm() {
                   value={formData.pf_branch_id}
                   onChange={handleChange}
                   SelectProps={{
+                    ...selectPlaceholderProps,
                     MenuProps: {
                       PaperProps: { sx: { minWidth: 260 } },
                       MenuListProps: { sx: { whiteSpace: "normal" } },
                     },
                   }}
+                  InputLabelProps={{ shrink: true }}
                 >
+                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
                   {branchOptions.map((opt) => (
                     <MenuItem key={opt.id} value={opt.id}>
                       {opt.name}
@@ -711,17 +921,35 @@ export default function RegistrationForm() {
               </Grid>
             </Grid>
 
-            <Divider sx={{ my: 4 }} />
+            <Divider sx={{ mt: 5, mb: 2.5 }} />
 
-            <Box sx={{ display: "flex", justifyContent: "center", gap: 2 }}>
+            <Box
+              sx={{
+                p: { xs: 1.5, sm: 2 },
+                borderRadius: 2,
+                bgcolor: "rgba(11, 31, 77, 0.035)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 2,
+                flexWrap: "wrap",
+              }}
+            >
+              <Typography variant="body2" color="text.secondary">
+                कृपया सबमिट करण्यापूर्वी माहिती तपासा.
+              </Typography>
+              <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap" }}>
               <Button
                 type="button"
                 variant="outlined"
+                startIcon={<RestartAltRoundedIcon />}
                 onClick={() => {
                   setFormData(initialState);
                   setPhotoPreview(null);
                   setErrors({});
                   setSubmitStatus(null);
+                  setErrorMessage("");
+                  setConfirmationOpen(false);
                 }}
               >
                 रिसेट करा
@@ -731,33 +959,91 @@ export default function RegistrationForm() {
                 variant="contained"
                 color="secondary"
                 size="large"
-                sx={{ px: 5 }}
+                startIcon={<HowToRegRoundedIcon />}
+                sx={{ px: { xs: 2.5, sm: 4 } }}
               >
                 नोंदणी सबमिट करा
               </Button>
+              </Box>
             </Box>
+          </Box>
           </Box>
         </Paper>
       </Container>
+      <Dialog
+        open={confirmationOpen}
+        onClose={() => setConfirmationOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: 4,
+            overflow: "hidden",
+            textAlign: "center",
+          },
+        }}
+      >
+        <Box
+          sx={{
+            pt: 4,
+            pb: 2.5,
+            px: 3,
+            background: "linear-gradient(135deg, #e8f5e9 0%, #f1f8e9 100%)",
+          }}
+        >
+          <CheckCircleRoundedIcon color="success" sx={{ fontSize: 68, mb: 1 }} />
+          <Typography variant="h5" fontWeight={700} color="success.dark">
+            नोंदणी यशस्वी झाली!
+          </Typography>
+        </Box>
+        <DialogContent sx={{ px: 4, pt: 3, pb: 1 }}>
+          <Typography color="text.primary" sx={{ fontSize: "1.05rem", lineHeight: 1.8 }}>
+            सदस्याची माहिती यशस्वीरीत्या नोंदवण्यात आली आहे.
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            पुढील सदस्याची नोंदणी करण्यासाठी खालील फॉर्म वापरा.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ justifyContent: "center", px: 4, pb: 3.5, pt: 2 }}>
+          <Button
+            variant="contained"
+            color="success"
+            size="large"
+            onClick={() => setConfirmationOpen(false)}
+            sx={{ minWidth: 150, borderRadius: 2, fontWeight: 700 }}
+          >
+            ठीक आहे
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
 
 function SectionTitle({ children }) {
   return (
-    <Typography
-      variant="subtitle1"
+    <Box
       sx={{
-        color: "secondary.dark",
-        fontWeight: 700,
-        mt: 4,
-        mb: 2,
-        borderLeft: "4px solid",
-        borderColor: "secondary.main",
-        pl: 1.5,
+        display: "flex",
+        alignItems: "center",
+        gap: 1.25,
+        mt: 4.5,
+        mb: 2.25,
       }}
     >
-      {children}
-    </Typography>
+      <Box
+        sx={{
+          width: 8,
+          height: 28,
+          borderRadius: 99,
+          background: "linear-gradient(180deg, #4caf50, #2e6b2e)",
+          boxShadow: "0 2px 6px rgba(61, 139, 61, 0.28)",
+        }}
+      />
+      <Typography variant="subtitle1" sx={{ color: "primary.main", fontWeight: 800 }}>
+        {children}
+      </Typography>
+      <Box sx={{ height: 1, flexGrow: 1, bgcolor: "rgba(11, 31, 77, 0.10)" }} />
+    </Box>
   );
 }

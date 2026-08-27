@@ -16,7 +16,7 @@ export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = location.state?.from?.pathname || "/";
+  const from = location.state?.from?.pathname || "/operator/dashboard";
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

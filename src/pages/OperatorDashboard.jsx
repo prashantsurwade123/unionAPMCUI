@@ -24,18 +24,18 @@ import { useAuth } from "../auth/AuthContext";
 
 const navigation = [
   { label: "डॅशबोर्ड", icon: DashboardRoundedIcon },
-  { label: "कर्मचारी माहिती व्यवस्थापन", icon: BadgeRoundedIcon, children: [
+  /*{ label: "कर्मचारी माहिती व्यवस्थापन", icon: BadgeRoundedIcon, children: [
     { label: "कर्मचारी नोंदणी", href: "/member-registration" },
     { label: "वैयक्तिक माहिती" },
     { label: "पद, नियुक्ती दिनांक, सेवाकाल" },
     { label: "फोटो व कागदपत्रे संग्रह" },
-  ] },
+  ] },*/
   { label: "सभासद व्यवस्थापन", icon: Groups2RoundedIcon, children: [
-    { label: "सभासद नोंदणी" }, { label: "सदस्य क्रमांक निर्मिती" },
+    { label: "सभासद नोंदणी", href: "/member-registration" }, /*{ label: "सदस्य क्रमांक निर्मिती" },*/
     { label: "वार्षिक वर्गणी नोंद" }, { label: "सभासद स्थिती (सक्रिय/निष्क्रिय)" },
   ] },
   { label: "आर्थिक व्यवस्थापन", icon: AccountBalanceWalletRoundedIcon, children: [
-    { label: "वर्गणी संकलन" }, { label: "पावती निर्मिती" }, { label: "खर्च व उत्पन्न नोंद" },
+    /*{ label: "वर्गणी संकलन" },*/ { label: "पावती निर्मिती" }, { label: "खर्च व उत्पन्न नोंद" },
     { label: "बँक व्यवहार" }, { label: "वार्षिक आर्थिक अहवाल" },
   ] },
   { label: "पत्रव्यवहार व दस्तऐवज व्यवस्थापन", icon: FolderCopyRoundedIcon, children: [
@@ -53,7 +53,7 @@ const navigation = [
 ];
 
 const metrics = [
-  ["एकूण कर्मचारी", "128", "या महिन्यात +4", "#1d6b5b", BadgeRoundedIcon],
+  ["एकूण कर्मचारी", "4356", "या महिन्यात +4", "#1d6b5b", BadgeRoundedIcon],
   ["एकूण सभासद", "2,486", "या महिन्यात +86", "#2366a2", Groups2RoundedIcon],
   ["सक्रिय सभासद", "2,231", "89.7% एकूण", "#487d23", Groups2RoundedIcon],
   ["प्रलंबित तक्रारी", "18", "6 प्रकरणे तातडीची", "#b45309", SupportAgentRoundedIcon],

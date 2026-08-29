@@ -27,7 +27,10 @@ function HomePage() {
 export default function App() {
   const { auth } = useAuth();
   const location = useLocation();
-  const isOperatorArea = location.pathname.startsWith("/operator") || location.pathname === "/member-registration";
+  const isOperatorArea =
+    location.pathname.startsWith("/operator") ||
+    location.pathname === "/member-registration" ||
+    location.pathname === "/payment";
   return (
     <Box
       sx={{
@@ -57,7 +60,9 @@ export default function App() {
             path="/payment"
             element={
               <RequireAuth allowedRole="APMC_Operator">
-                <Payment />
+                <OperatorDashboard activeSection="सभासद व्यवस्थापन">
+                  <Payment />
+                </OperatorDashboard>
               </RequireAuth>
             }
           />

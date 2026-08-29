@@ -399,35 +399,7 @@ export default function RegistrationForm({ embedded = false }) {
             }}
           >
             {/* ---- Login credentials ---- */}
-            <SectionTitle>लॉगिन माहिती</SectionTitle>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  fullWidth
-                  required
-                  label="युजरनेम (Username)"
-                  name="username"
-                  value={formData.username}
-                  onChange={handleChange}
-                  error={!!errors.username}
-                  helperText={errors.username}
-                  inputProps={{ maxLength: 10 }}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  fullWidth
-                  required
-                  type="password"
-                  label="पासवर्ड (Password)"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  error={!!errors.password}
-                  helperText={errors.password}
-                />
-              </Grid>
-            </Grid>
+            
 
             {/* ---- Personal details ---- */}
             <SectionTitle>वैयक्तिक माहिती</SectionTitle>
@@ -665,31 +637,7 @@ export default function RegistrationForm({ embedded = false }) {
                   ))}
                 </TextField>
               </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  select
-                  fullWidth
-                  label="पद क्रमांक (Post)"
-                  name="post_id"
-                  value={formData.post_id}
-                  onChange={handleChange}
-                  SelectProps={{
-                    ...selectPlaceholderProps,
-                    MenuProps: {
-                      PaperProps: { sx: { minWidth: 260 } },
-                      MenuListProps: { sx: { whiteSpace: "normal" } },
-                    },
-                  }}
-                  InputLabelProps={{ shrink: true }}
-                >
-                  <MenuItem value={SELECT_DEFAULT}>निवडा</MenuItem>
-                  {postOptions.map((opt) => (
-                    <MenuItem key={opt.id} value={opt.id}>
-                      {opt.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+              
 
               <Grid item xs={12} sm={6}>
                 <LocalizationProvider dateAdapter={AdapterDayjs}>

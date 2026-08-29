@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Container, Grid, Typography, Button } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import heroMeeting from "../assets/apmc-committee-meeting.png";
 
 export default function Hero() {
   return (
@@ -51,17 +52,24 @@ export default function Hero() {
               आमच्याबद्दल अधिक जाणून घ्या
             </Button>
           </Grid>
-          <Grid item xs={12} md={7}>
+          <Grid
+            item
+            xs={12}
+            md={7}
+            sx={{ overflow: "hidden", borderRadius: 2, boxShadow: 3 }}
+          >
             <Box
               component="img"
-              src="https://images.unsplash.com/photo-1568992687947-868a62a9f521?q=80&w=1200&auto=format&fit=crop"
+              src={heroMeeting}
               alt="बाजार समिती इमारत"
               sx={{
                 width: "100%",
                 height: { xs: 260, md: 400 },
                 objectFit: "cover",
-                borderRadius: 2,
-                boxShadow: 3,
+                objectPosition: "right center",
+                display: "block",
+                transform: { xs: "scale(1.18)", md: "scale(1.35)" },
+                transformOrigin: "right center",
               }}
             />
           </Grid>

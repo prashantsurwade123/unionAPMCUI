@@ -32,7 +32,7 @@ const navigation = [
   ] },*/
   { label: "सभासद व्यवस्थापन", icon: Groups2RoundedIcon, children: [
     { label: "सभासद नोंदणी", href: "/member-registration" }, /*{ label: "सदस्य क्रमांक निर्मिती" },*/
-    { label: "वार्षिक वर्गणी नोंद" }, { label: "सभासद स्थिती (सक्रिय/निष्क्रिय)" },
+    { label: "वार्षिक वर्गणी नोंद", href : "/" }, { label: "सभासद स्थिती (सक्रिय/निष्क्रिय)" },
   ] },
   { label: "आर्थिक व्यवस्थापन", icon: AccountBalanceWalletRoundedIcon, children: [
     /*{ label: "वर्गणी संकलन" },*/ { label: "पावती निर्मिती" }, { label: "खर्च व उत्पन्न नोंद" },
@@ -138,7 +138,7 @@ export default function OperatorDashboard({ children, activeSection }) {
         {children ? children : <>
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "flex-end" }} justifyContent="space-between" spacing={1.5} sx={{ mb: 2.5 }}>
           <Box><Typography sx={{ color: "#6d7c77", fontSize: 12.5, mb: 0.4 }}>मुख्यपृष्ठ / {active}</Typography><Typography variant="h5" sx={{ fontSize: { xs: 22, sm: 26 }, fontWeight: 800, color: "#193f36" }}>नमस्कार, {userName}</Typography><Typography sx={{ color: "#667772", fontSize: 13.5 }}>आजचे कामकाज आणि समितीचा आढावा.</Typography></Box>
-          <Stack direction="row" spacing={1}><Button variant="outlined" size="small">आर्थिक वर्ष २०२५-२६</Button><Button variant="contained" color="secondary" startIcon={<AddRoundedIcon />} size="small">नवीन नोंद</Button></Stack>
+          {/*<Stack direction="row" spacing={1}><Button variant="outlined" size="small">आर्थिक वर्ष २०२५-२६</Button><Button variant="contained" color="secondary" startIcon={<AddRoundedIcon />} size="small">नवीन नोंद--</Button></Stack>*/}
         </Stack>
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1.5, mb: 2.25, "@media (max-width: 1050px)": { gridTemplateColumns: "repeat(2, 1fr)" }, "@media (max-width: 480px)": { gridTemplateColumns: "1fr" } }}>
           {metrics.map(([label, value, helper, color, Icon]) => <Paper key={label} elevation={0} sx={{ border: "1px solid #dce7e2", borderRadius: 2, p: 2, bgcolor: "#fff" }}><Stack direction="row" justifyContent="space-between"><Box><Typography sx={{ color: "#697974", fontSize: 12.5, fontWeight: 600 }}>{label}</Typography><Typography sx={{ color: "#203c34", fontSize: 25, fontWeight: 800, mt: 0.6 }}>{value}</Typography></Box><Box sx={{ bgcolor: `${color}15`, color, width: 38, height: 38, borderRadius: 1.5, display: "grid", placeItems: "center" }}><Icon fontSize="small" /></Box></Stack><Typography sx={{ color, fontSize: 11.5, fontWeight: 650, mt: 1.2 }}>{helper}</Typography></Paper>)}

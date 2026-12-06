@@ -71,6 +71,7 @@ function createUser(data, username, existingUser = {}) {
   return {
     ...existingUser,
     username,
+    displayName: typeof payload?.name === "string" ? payload.name.trim() : "",
     roles: getRoles(payload),
     accessToken: data.access_token,
     refreshToken: data.refresh_token || existingUser.refreshToken,

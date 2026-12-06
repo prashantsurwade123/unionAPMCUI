@@ -1,12 +1,15 @@
 {
   "files": {
-    "main.js": "/static/js/main.78929db4.js",
+    "main.css": "/static/css/main.30a96865.css",
+    "main.js": "/static/js/main.18ace204.js",
     "static/media/apmc-committee-meeting.png": "/static/media/apmc-committee-meeting.a603ad22207d927a04f6.png",
     "static/media/logo.svg": "/static/media/logo.2956e3491b8ef358ef63266a16a14080.svg",
     "index.html": "/index.html",
-    "main.78929db4.js.map": "/static/js/main.78929db4.js.map"
+    "main.30a96865.css.map": "/static/css/main.30a96865.css.map",
+    "main.18ace204.js.map": "/static/js/main.18ace204.js.map"
   },
   "entrypoints": [
-    "static/js/main.78929db4.js"
+    "static/css/main.30a96865.css",
+    "static/js/main.18ace204.js"
   ]
 }

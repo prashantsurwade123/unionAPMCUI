@@ -1,0 +1,7 @@
+const test=require('node:test'),assert=require('node:assert/strict'),express=require('express');
+const makeRouter=require('./apmcs');
+async function call(token,status=200){let request;const http={get:async(...args)=>{request=args;if(status!==200)throw{response:{status}};return{data:[{apmc_id:42,dist_name_mr:'District Marathi'}]}}};const app=express();app.use(makeRouter({http}));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{const response=await fetch(`http://127.0.0.1:${server.address().port}/`,{headers:token?{Authorization:'Bearer '+token}:{}});return{status:response.status,data:await response.json(),request}}finally{await new Promise(r=>server.close(r))}}
+test('requires authentication before contacting APMC API',async()=>{const r=await call();assert.equal(r.status,401);assert.equal(r.request,undefined)});
+test('forwards Operator token and returns actual APMC records',async()=>{const r=await call('operator-token');assert.equal(r.status,200);assert.equal(r.request[0],'http://localhost:8081/api/v1/apmcs');assert.equal(r.request[1].headers.Authorization,'Bearer operator-token');assert.equal(r.data[0].apmc_id,42)});
+test('preserves token expiration for frontend refresh',async()=>{assert.equal((await call('expired',401)).status,401)});
+test('reports upstream failure without exposing backend details',async()=>{assert.equal((await call('operator-token',500)).status,502)});

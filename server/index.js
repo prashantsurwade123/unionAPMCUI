@@ -2,13 +2,46 @@
 const axios = require('axios');
 const app = express();
 const PORT = process.env.PORT || 5000;
+const MEMBER_API_URL = process.env.MEMBER_API_URL || 'http://localhost:8081';
 const KEYCLOAK_BASE_URL = process.env.KEYCLOAK_BASE_URL || 'http://localhost:8080';
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'APMC_UNION';
 const KEYCLOAK_CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID || 'member_registration_service';
 const KEYCLOAK_CLIENT_SECRET = process.env.KEYCLOAK_CLIENT_SECRET || 'T6Cng2vC4FnlNfG5JDZPcYS8lpf6lPzr';
 const KEYCLOAK_ROLE = 'APMC_Operator';
 
+app.use('/api/members/register', express.json({ limit: '1mb' }));
+app.use('/api/v1/members', express.json({ limit: '1mb' }));
 app.use(express.json());
+app.post('/api/admin/operators/register', require('./operatorRegistration')({
+  http: axios, baseUrl: MEMBER_API_URL, createKeycloakUser, deleteKeycloakUser,
+}));
+app.use('/api/admin/operators', require('./operatorAccounts')({
+  http: axios, baseUrl: MEMBER_API_URL, getAdminToken: getKeycloakAdminToken, deleteKeycloakUser,
+  keycloakUsersUrl: `${KEYCLOAK_BASE_URL}/admin/realms/${encodeURIComponent(KEYCLOAK_REALM)}/users`,
+}));
+app.use('/api/apmcs', require('./apmcs')({ http: axios, baseUrl: MEMBER_API_URL }));
+app.use('/api/v1/members', require('./members')({ http: axios, baseUrl: MEMBER_API_URL }));
+app.post('/api/members/register', require('./memberRegistration')({
+  http: axios, createKeycloakUser, deleteKeycloakUser,
+}));
+app.use('/api/v1/payment-collections', require('./paymentCollections')({ http: axios, baseUrl: MEMBER_API_URL }));
+app.use('/api/admin/accounts', require('./accountRoles')({
+  http: axios, baseUrl: KEYCLOAK_BASE_URL, realm: KEYCLOAK_REALM,
+  clientId: KEYCLOAK_CLIENT_ID, clientSecret: KEYCLOAK_CLIENT_SECRET,
+  getAdminToken: getKeycloakAdminToken,
+}));
+app.use('/api/admin/members', require('./memberPasswords')({
+  http: axios,
+  baseUrl: KEYCLOAK_BASE_URL,
+  realm: KEYCLOAK_REALM,
+  clientId: KEYCLOAK_CLIENT_ID,
+  clientSecret: KEYCLOAK_CLIENT_SECRET,
+  getAdminToken: getKeycloakAdminToken,
+}));
+app.use('/api/admin/member-logins', require('./memberLoginStatus')({
+  http: axios, baseUrl: KEYCLOAK_BASE_URL, realm: KEYCLOAK_REALM,
+  clientId: KEYCLOAK_CLIENT_ID, clientSecret: KEYCLOAK_CLIENT_SECRET, getAdminToken: getKeycloakAdminToken,
+}));
 
 app.get('/api/transliterate', async (req, res) => {
   const text = typeof req.query.text === 'string' ? req.query.text.trim() : '';
@@ -61,8 +94,11 @@ async function deleteKeycloakUser(userId, adminToken) {
       `${KEYCLOAK_BASE_URL}/admin/realms/${KEYCLOAK_REALM}/users/${encodeURIComponent(userId)}`,
       { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
     );
+    return true;
   } catch (error) {
-    console.error('Could not roll back Keycloak user:', error.message);
+    if (error.response?.status === 404) return true;
+    console.error('Could not roll back Keycloak user:', error.response?.status || error.code || 'UNKNOWN');
+    return false;
   }
 }
 
@@ -121,83 +157,18 @@ async function createKeycloakUser({ username, password, fullName, email }) {
     );
     return { keycloakUserId, adminToken };
   } catch (error) {
-    await deleteKeycloakUser(keycloakUserId, adminToken);
+    if (!await deleteKeycloakUser(keycloakUserId, adminToken)) {
+      error.registrationCleanupFailed = true;
+    }
     throw error;
   }
 }
 
-app.post('/api/members/register', async (req, res) => {
-  let createdKeycloakUser;
-  try {
-    // Registration is allowed only for an authenticated APMC operator.  A
-    // client-credentials token represents the service, not the operator, and
-    // is rejected by the member API's role-based authorization.
-    let accessToken = req.headers.authorization?.replace(/^Bearer\s+/i, '');
-
-    if (!accessToken) {
-      return res.status(401).json({
-        error: 'Authentication required',
-        message: 'Sign in again with an APMC_Operator account before registering a member.',
-      });
-    }
-
-    if (!req.body?.username || !req.body?.password) {
-      return res.status(400).json({
-        error: 'Username and password are required',
-        message: 'Member username and password are required to create the Keycloak account.',
-      });
-    }
-
-    // Create the member's Keycloak account before saving the member record.
-    // If the member API subsequently fails, the new Keycloak user is removed.
-    createdKeycloakUser = await createKeycloakUser({
-      username: req.body.username,
-      password: req.body.password,
-      fullName: req.body.memberNameEnglish,
-      email: req.body.emailId,
-    });
-
-    const backendResp = await axios.post(
-      'http://localhost:8081/api/v1/members/register',
-      req.body,
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 10000,
-      }
-    );
-
-    res.status(backendResp.status).send(backendResp.data);
-  } catch (err) {
-    if (createdKeycloakUser) {
-      await deleteKeycloakUser(
-        createdKeycloakUser.keycloakUserId,
-        createdKeycloakUser.adminToken
-      );
-    }
-    console.error('Proxy error stack:', err && err.stack ? err.stack : err);
-    if (err.response) {
-      console.error('Proxy error response status:', err.response.status);
-      try {
-        console.error('Proxy error response data:', JSON.stringify(err.response.data));
-      } catch (e) {
-        console.error('Proxy error response data (raw):', err.response.data);
-      }
-      console.error('Proxy error response headers:', err.response.headers);
-
-      const { status, data } = err.response;
-      if (status === 403 && err.config?.url?.includes('/admin/')) {
-        return res.status(503).json({
-          error: 'Keycloak administration is not configured',
-          message: 'The member_registration_service service account needs realm-management permissions: manage-users and view-realm.',
-        });
-      }
-      return res.status(status).send(data);
-    }
-    res.status(500).json({ error: 'Proxy internal error', detail: err.message });
+app.use((error, req, res, next) => {
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Registration data is too large. Use a photo no larger than 512 KB.' });
   }
+  return next(error);
 });
 
 app.listen(PORT, () => {

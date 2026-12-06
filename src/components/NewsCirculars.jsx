@@ -35,14 +35,14 @@ export default function NewsCirculars() {
     <Container id="news" maxWidth="lg" sx={{ py: { xs: 5, md: 7 } }}>
       <Grid container spacing={3}>
         {/* News */}
-        <Grid item xs={12} md={6}>
-          <Paper elevation={1} sx={{ p: 3, height: "100%", borderRadius: 2 }}>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Paper elevation={1} sx={{ p: { xs: 2.5, md: 3.5 }, height: "100%", borderRadius: 2, border: "1px solid", borderColor: "divider" }}>
             <Typography
               variant="h6"
               sx={{
                 color: "secondary.dark",
                 mb: 2,
-                borderBottom: "2px solid #3d8b3d",
+                borderBottom: "2px solid #176b59",
                 pb: 1,
                 display: "inline-block",
               }}
@@ -54,17 +54,10 @@ export default function NewsCirculars() {
                 <React.Fragment key={item.title}>
                   <ListItem
                     disableGutters
-                    secondaryAction={
-                      <Typography
-                        variant="body2"
-                        sx={{ color: "secondary.dark", fontWeight: 600 }}
-                      >
-                        {item.date}
-                      </Typography>
-                    }
                   >
                     <ListItemText
-                      primary={`• ${item.title}`}
+                      primary={item.title}
+                      secondary={item.date}
                       primaryTypographyProps={{ sx: { color: "primary.main" } }}
                     />
                   </ListItem>
@@ -81,18 +74,18 @@ export default function NewsCirculars() {
         </Grid>
 
         {/* Circulars */}
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Paper
             elevation={1}
             id="circulars"
-            sx={{ p: 3, height: "100%", borderRadius: 2 }}
+            sx={{ p: { xs: 2.5, md: 3.5 }, height: "100%", borderRadius: 2, border: "1px solid", borderColor: "divider" }}
           >
             <Typography
               variant="h6"
               sx={{
                 color: "secondary.dark",
                 mb: 2,
-                borderBottom: "2px solid #3d8b3d",
+                borderBottom: "2px solid #176b59",
                 pb: 1,
                 display: "inline-block",
               }}
@@ -103,18 +96,10 @@ export default function NewsCirculars() {
               {circulars.map((item, idx) => (
                 <React.Fragment key={item.title}>
                   <ListItem
-                    disableGutters
-                    secondaryAction={
-                      <Button
-                        size="small"
-                        startIcon={<FileDownloadIcon />}
-                        sx={{ color: "secondary.dark" }}
-                      >
-                        डाऊनलोड
-                      </Button>
-                    }
+                    disableGutters sx={{ gap: 1, flexWrap: { xs: "wrap", sm: "nowrap" }, "& .MuiListItemText-root": { minWidth: 0, flex: "1 1 160px" } }}
                   >
                     <IconButton
+                      aria-label={item.title}
                       size="small"
                       sx={{ mr: 1, color: "error.main" }}
                       disableRipple
@@ -125,7 +110,14 @@ export default function NewsCirculars() {
                       primary={`• ${item.title}`}
                       primaryTypographyProps={{ sx: { color: "primary.main" } }}
                     />
-                  </ListItem>
+                  <Button
+                        size="small"
+                        style={{ flexShrink: 0 }}
+                        startIcon={<FileDownloadIcon />}
+                        sx={{ color: "secondary.dark" }}
+                      >
+                        डाऊनलोड
+                      </Button></ListItem>
                   {idx < circulars.length - 1 && (
                     <Divider component="li" sx={{ borderStyle: "dashed" }} />
                   )}

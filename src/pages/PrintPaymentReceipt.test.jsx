@@ -1,0 +1,134 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import PrintPaymentReceipt from "./PrintPaymentReceipt";
+import { useAuth } from "../auth/AuthContext";
+
+jest.mock("react-router-dom", () => {
+  global.TextEncoder = require("util").TextEncoder;
+  global.TextDecoder = require("util").TextDecoder;
+  return jest.requireActual("react-router");
+});
+jest.mock("../auth/AuthContext", () => ({ useAuth: jest.fn() }));
+
+test("finds receipts for a member selected by name within an APMC", async () => {
+  useAuth.mockReturnValue({ auth: { accessToken: "test-token" } });
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async (path) => ({
+    ok: true,
+    json: async () => {
+      if (path === "/api/apmcs") return [{ apmcId: 101, apmcName: "Pune", distNameMr: "पुणे" }];
+      if (path.endsWith("/members?apmcId=101")) return [
+        { memberId: "55", memberNameEnglish: "Asha Patil", memberNameMarathi: "आशा पाटील" },
+      ];
+      return { rows: [], hasNext: false };
+    },
+  }));
+  try {
+    render(<MemoryRouter><PrintPaymentReceipt /></MemoryRouter>);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Search by" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Member name" }));
+    const member = screen.getByRole("combobox", { name: /Member name/ });
+    expect(member).toBeDisabled();
+    const apmc = await screen.findByRole("combobox", { name: /APMC/ });
+    await waitFor(() => expect(apmc).toBeEnabled());
+    fireEvent.keyDown(apmc, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: /Pune/ }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      "/api/v1/payment-collections/members?apmcId=101", expect.anything(),
+    ));
+    fireEvent.change(member, { target: { value: "Asha" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Asha Patil/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Search/i }));
+    expect(await screen.findByRole("button", { name: "Show all receipts" })).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith("/api/v1/payment-collections/members?apmcId=101", expect.anything());
+    expect(global.fetch).toHaveBeenCalledWith("/api/v1/payment-collections/receipts/list?page=0&grouped=true&memberId=55", expect.anything());
+  } finally {
+    global.fetch = originalFetch;
+  }
+}, 20000);
+
+test("lists saved receipts immediately and loads the next page", async () => {
+  useAuth.mockReturnValue({ auth: { accessToken: "test-token" } });
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async (path) => {
+    const secondPage = path.includes("page=1&grouped=true");
+    return {
+      ok: true,
+      json: async () => ({
+        rows: [{ receiptId: secondPage ? "41" : "42", receiptDate: "2026-12-03",
+          paymentId: secondPage ? "24" : "25", memberId: "1", amount: "150.50",
+          memberNameMarathi: "आशा पाटील", apmcName: "Pune" }],
+        hasNext: !secondPage,
+      }),
+    };
+  });
+  try {
+    render(<MemoryRouter><PrintPaymentReceipt /></MemoryRouter>);
+    const grid = within(await screen.findByRole("table", { name: "Saved member receipts" }));
+    expect(grid.getByRole("columnheader", { name: "APMC Name" })).toBeInTheDocument();
+    expect(grid.queryByRole("columnheader", { name: "Member" })).not.toBeInTheDocument();
+    expect(grid.getByRole("cell", { name: "Pune" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preview receipt 42" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("From month"), { target: { value: "2026-11" } });
+    fireEvent.change(screen.getByLabelText("To month"), { target: { value: "2026-12" } });
+    fireEvent.click(screen.getByRole("button", { name: /Search/i }));
+    await screen.findByRole("button", { name: "Preview receipt 42" });
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/v1/payment-collections/receipts/list?page=0&grouped=true&fromMonth=2026-11&toMonth=2026-12", expect.anything(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("button", { name: "Preview receipt 41" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/v1/payment-collections/receipts/list?page=1&grouped=true&fromMonth=2026-11&toMonth=2026-12", expect.anything(),
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+}, 15000);
+
+test("lists and prints one shared receipt containing every member and the total", async () => {
+  useAuth.mockReturnValue({ auth: { accessToken: "test-token" } });
+  const originalFetch = global.fetch;
+  const print = jest.spyOn(window, "print").mockImplementation(() => {});
+  const receipt = {
+    receiptId: "42", receiptDate: "2026-12-03", fromDate: "2026-12-01", toDate: "2027-02-28",
+    modeName: "Online", modeNo: "TXN-001", apmcId: "101",
+  };
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true, json: async () => ({ rows: [
+      { ...receipt, paymentId: "25", memberId: "1", memberNameMarathi: "आशा पाटील", amount: "150.50" },
+      { ...receipt, paymentId: "26", memberId: "2", memberNameMarathi: "रवी शिंदे", amount: "200.00" },
+    ], hasNext: false }),
+  });
+  try {
+    render(
+      <MemoryRouter initialEntries={["/admin/print-payment-receipt?receiptId=42"]}><PrintPaymentReceipt /></MemoryRouter>,
+    );
+    const grid = within(await screen.findByRole("table", { name: "Matching member payments" }));
+    expect(grid.getAllByRole("row")).toHaveLength(2);
+    expect(grid.queryByRole("cell", { name: /आशा पाटील|रवी शिंदे/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(grid.getByRole("button", { name: "Preview receipt 42" }));
+    const dialog = within(await screen.findByRole("dialog", { name: /Receipt preview/ }));
+    const preview = within(dialog.getByRole("article", { name: "Member payment receipt" }));
+    expect(preview.getByText("आशा पाटील")).toBeInTheDocument();
+    expect(preview.getByText("₹150.50")).toBeInTheDocument();
+    expect(preview.getAllByText("28 Feb 2027")).toHaveLength(2);
+    const sheet = document.querySelector(".receipt-print-sheet");
+    expect(sheet).toHaveTextContent("आशा पाटील");
+    expect(sheet).toHaveTextContent("रवी शिंदे");
+    expect(sheet).toHaveTextContent("₹200.00");
+    expect(sheet).toHaveTextContent("₹350.50");
+    fireEvent.click(dialog.getByRole("button", { name: /Print receipt/ }));
+    expect(print).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(global.fetch).toHaveBeenCalledWith("/api/v1/payment-collections/receipts/list?page=0&grouped=true&receiptId=42",
+      expect.objectContaining({ headers: { Authorization: "Bearer test-token" } }));
+  } finally {
+    global.fetch = originalFetch;
+    print.mockRestore();
+  }
+}, 15000);

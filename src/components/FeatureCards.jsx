@@ -7,28 +7,28 @@ import HandshakeIcon from "@mui/icons-material/Handshake";
 
 const features = [
   {
-    icon: <GroupsIcon fontSize="large" />,
+    icon: <GroupsIcon fontSize="medium" />,
     title: "एकता",
     desc: "सर्व कर्मचारी बांधवांच्या एकतेतून सशक्त संघटना.",
-    color: "#3d8b3d",
+    color: "#176b59",
   },
   {
-    icon: <ShieldIcon fontSize="large" />,
+    icon: <ShieldIcon fontSize="medium" />,
     title: "हक्क संरक्षण",
     desc: "कर्मचाऱ्यांच्या हक्कांसाठी सतत प्रयत्नशील.",
-    color: "#0b1f4d",
+    color: "#183d36",
   },
   {
-    icon: <TrendingUpIcon fontSize="large" />,
+    icon: <TrendingUpIcon fontSize="medium" />,
     title: "कल्याण",
     desc: "कर्मचाऱ्यांच्या सर्वांगीण कल्याणासाठी कार्यरत.",
-    color: "#3d8b3d",
+    color: "#176b59",
   },
   {
-    icon: <HandshakeIcon fontSize="large" />,
+    icon: <HandshakeIcon fontSize="medium" />,
     title: "प्रगती",
     desc: "संघटित प्रयत्नांतून उज्ज्वल भविष्याकडे वाटचाल.",
-    color: "#0b1f4d",
+    color: "#183d36",
   },
 ];
 
@@ -36,15 +36,15 @@ export default function FeatureCards() {
   return (
     <Container
       maxWidth="lg"
-      sx={{ mt: { xs: -3, md: -5 }, position: "relative", zIndex: 2 }}
+      sx={{ mt: { xs: 0, md: -4 }, position: "relative", zIndex: 2 }}
     >
       <Grid container spacing={2}>
         {features.map((f) => (
-          <Grid item xs={12} sm={6} md={3} key={f.title}>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }} key={f.title}>
             <Paper
-              elevation={2}
+              elevation={0}
               sx={{
-                p: 3,
+                p: { xs: 2.5, md: 3 }, border: "1px solid", borderColor: "divider",
                 display: "flex",
                 alignItems: "center",
                 gap: 2,
@@ -52,7 +52,7 @@ export default function FeatureCards() {
                 borderRadius: 2,
               }}
             >
-              <Avatar sx={{ bgcolor: f.color, width: 56, height: 56 }}>
+              <Avatar sx={{ bgcolor: "#eaf3ee", color: f.color, width: 44, height: 44 }}>
                 {f.icon}
               </Avatar>
               <Box>

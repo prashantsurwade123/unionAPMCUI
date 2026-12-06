@@ -4,14 +4,15 @@ import { useAuth } from "./AuthContext";
 import { Box, Button, Container, Typography } from "@mui/material";
 
 export default function RequireAuth({ children, allowedRole }) {
-  const { auth, isOperator } = useAuth();
+  const { auth, isOperator, isAdmin } = useAuth();
   const location = useLocation();
 
   if (!auth) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (allowedRole === "APMC_Operator" && !isOperator) {
+  if ((allowedRole === "APMC_Operator" && !isOperator) ||
+      (allowedRole === "APMC_Admin" && !isAdmin)) {
     return (
       <Container sx={{ py: 8 }}>
         <Box sx={{ textAlign: "center" }}>
@@ -19,7 +20,7 @@ export default function RequireAuth({ children, allowedRole }) {
             प्रवेश करण्यास परवानगी नाही
           </Typography>
           <Typography sx={{ mb: 3 }}>
-            तुम्हाला सदस्य नोंदणी पृष्ठ पाहण्यासाठी APMC_Operator भूमिका असणे आवश्यक आहे.
+            हे पृष्ठ पाहण्यासाठी {allowedRole} भूमिका असणे आवश्यक आहे.
           </Typography>
           <Button href="/" variant="contained" color="secondary">
             मुख्य पानावर जा

@@ -11,12 +11,13 @@ import {
 } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { adminPages } from "./admin/adminPages";
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = location.state?.from?.pathname || "/operator/dashboard";
+  const from = location.state?.from?.pathname;
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -29,8 +30,18 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await login({ username, password });
-      navigate(from, { replace: true });
+      const user = await login({ username, password });
+      const isAdmin = user.roles?.includes("APMC_Admin");
+      const isOperator = user.roles?.includes("APMC_Operator");
+      const dashboard = isAdmin
+        ? "/admin/dashboard"
+        : isOperator ? "/operator/dashboard" : "/";
+      const canReturn = (["/admin/dashboard", "/admin/profile", "/admin/members", "/admin/member-password", "/admin/account-role", "/admin/payment-collection",
+        "/admin/print-payment-receipt", "/admin/account-status", "/admin/operator-registration", "/admin/users",
+        ...adminPages.map((page) => "/admin/" + page.slug)].includes(from) && isAdmin) ||
+        (["/operator/dashboard", "/operator/profile", "/operator/members", "/operator/payments",
+          "/member-registration", "/payment", "/payment/receipts"].includes(from) && isOperator);
+      navigate(canReturn ? { pathname: from, search: location.state?.from?.search } : dashboard, { replace: true });
     } catch (err) {
       setError(err.message || "Login failed");
     } finally {
@@ -41,7 +52,7 @@ export default function LoginPage() {
   return (
     <Box sx={{ bgcolor: "background.hero", py: { xs: 6, md: 10 }, minHeight: "calc(100vh - 160px)" }}>
       <Container maxWidth="sm">
-        <Paper sx={{ p: { xs: 4, md: 6 }, borderRadius: 3 }} elevation={3}>
+        <Paper sx={{ p: { xs: 3, md: 5 }, borderRadius: 3, border: "1px solid", borderColor: "divider", boxShadow: "0 16px 48px rgba(24,61,54,.07)" }} elevation={0}>
           <Typography variant="h4" sx={{ mb: 2, color: "primary.main" }}>
             लॉगिन करा
           </Typography>
@@ -60,7 +71,7 @@ export default function LoginPage() {
               fullWidth
               required
               label="युजरनेम"
-              name="username"
+              name="username" autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               sx={{ mb: 3 }}
@@ -70,7 +81,7 @@ export default function LoginPage() {
               required
               type="password"
               label="पासवर्ड"
-              name="password"
+              name="password" autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               sx={{ mb: 4 }}
@@ -82,7 +93,7 @@ export default function LoginPage() {
               color="secondary"
               size="large"
               disabled={loading}
-              endIcon={loading ? <CircularProgress size={20} /> : null}
+              endIcon={loading ? <CircularProgress size={20} color="inherit" /> : null}
             >
               सदस्य म्हणून लॉगिन करा
             </Button>

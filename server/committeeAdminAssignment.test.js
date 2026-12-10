@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const assignCommitteeAdmin = require('./committeeAdminAssignment');
 
 async function assign({ authorized = true, existing = false, mainAdmin = false, deniedLink = false, grantFails = false,
-  mobileNumber = '9876543210', mobileInUse = false, assigned = false, unassign = false } = {}) {
+  mobileNumber = '9876543210', mobileInUse = false, assigned = false, unassign = false,
+  staleLink = false, loginFails = false } = {}) {
   const calls = [];
   const error = (status) => Object.assign(new Error(), { response: { status } });
   const http = {
@@ -13,11 +14,12 @@ async function assign({ authorized = true, existing = false, mainAdmin = false, 
         assert.equal(config.headers.Authorization, 'Bearer caller');
         assert.equal(config.params.apmcId, 'dhadgaon');
         if (!authorized) throw error(403);
-        return { data: { memberId: '42', username: existing ? 'employee' : null, mobileNumber,
-          subject: assigned ? 'user-id' : null } };
+        return { data: { memberId: '42', username: existing || staleLink ? 'employee' : null, mobileNumber,
+          subject: staleLink ? 'missing-id' : assigned ? 'user-id' : null } };
       }
       if (url.endsWith('/roles/APMC_SPEC_Admin')) throw error(404);
       if (url.endsWith('/roles/APMC_SPEC_ADMIN')) return { data: { id: 'role-id', name: 'APMC_SPEC_ADMIN' } };
+      if (url === 'kc/users/missing-id') throw error(404);
       if (url === 'kc/users') {
         if (existing) return { data: [{ id: 'user-id', username: 'employee', enabled: true }] };
         return { data: mobileInUse ? [{ id: 'other-id', username: mobileNumber, enabled: true }] : [] };
@@ -33,6 +35,10 @@ async function assign({ authorized = true, existing = false, mainAdmin = false, 
   const handler = assignCommitteeAdmin({
     http, baseUrl: 'db', realmUrl: 'kc', getAdminToken: async () => 'service',
     createKeycloakUser: async (data) => { calls.push(['create', data]); return { keycloakUserId: 'new-id', adminToken: 'service' }; },
+    verifyKeycloakLogin: async (username, password) => {
+      calls.push(['verify', username, password]);
+      if (loginFails) throw error(400);
+    },
     deleteKeycloakUser: async (id) => { calls.push(['cleanup', id]); return true; },
   });
   const res = { statusCode: 200, set() {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; } };
@@ -48,6 +54,8 @@ test('main admin provisions an imported employee and binds the login before gran
   assert.equal(res.body.mobileNumber, '9876543210');
   assert.equal(res.body.accountCreated, true);
   assert.equal(calls.find(([op]) => op === 'create')[1].password, '9876543210');
+  assert.equal(calls.find(([op]) => op === 'create')[1].email, 'apmc-employee-42@accounts.invalid');
+  assert.deepEqual(calls.find(([op]) => op === 'verify'), ['verify', '9876543210', '9876543210']);
   assert.equal(calls.find(([op]) => op === 'create')[1].grantOperator, false);
   assert.deepEqual(calls.slice(-2), [['bind', { apmcId: 'dhadgaon', username: '9876543210', subject: 'new-id' }],
     ['grant', [{ id: 'role-id', name: 'APMC_SPEC_ADMIN' }]]]);
@@ -58,7 +66,21 @@ test('reuses existing member login and replaces its direct operator role', async
   assert.equal(res.body.username, 'employee');
   assert.equal(res.body.accountCreated, false);
   assert.deepEqual(calls.slice(-3).map(([op]) => op), ['bind', 'remove', 'grant']);
-  assert.ok(!calls.some(([op]) => op === 'create'));
+  assert.ok(!calls.some(([op]) => ['create', 'verify'].includes(op)));
+});
+
+test('uses the primary mobile number when the previously linked Keycloak account is gone', async () => {
+  const { calls, res } = await assign({ staleLink: true });
+  assert.equal(res.body.username, '9876543210');
+  assert.deepEqual(calls.find(([op]) => op === 'bind')[1],
+    { apmcId: 'dhadgaon', username: '9876543210', subject: 'new-id', previousSubject: 'missing-id' });
+});
+
+test('cleans up the new account if Keycloak rejects the mobile credentials', async () => {
+  const { calls, res } = await assign({ loginFails: true });
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(calls.at(-1), ['cleanup', 'new-id']);
+  assert.ok(!calls.some(([op]) => ['bind', 'grant'].includes(op)));
 });
 
 test('requires a primary mobile number and blocks an unlinked account using that number', async () => {

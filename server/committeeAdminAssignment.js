@@ -32,7 +32,9 @@ async function operatorRolesToRemove(http, userUrl, config) {
   return { operators, direct };
 }
 
-module.exports = function committeeAdminAssignment({ http, baseUrl, realmUrl, getAdminToken, createKeycloakUser, deleteKeycloakUser }) {
+module.exports = function committeeAdminAssignment({
+  http, baseUrl, realmUrl, getAdminToken, createKeycloakUser, deleteKeycloakUser, verifyKeycloakLogin,
+}) {
   const pending = new Set();
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -74,6 +76,7 @@ module.exports = function committeeAdminAssignment({ http, baseUrl, realmUrl, ge
         ? (await http.get(realmUrl + '/users', { ...config, params: { username, exact: true, max: 2 } })).data
         : [];
       let subject;
+      let previousSubject;
       if (users.length) {
         const user = users[0];
         if (users.length !== 1 || !employee.username || user.username?.toLowerCase() !== username.toLowerCase() ||
@@ -83,19 +86,37 @@ module.exports = function committeeAdminAssignment({ http, baseUrl, realmUrl, ge
         }
         subject = user.id;
       } else {
-        if (employee.subject) throw reject(409, 'The linked login has changed. Check the employee account in Keycloak.');
+        if (employee.subject) {
+          try {
+            await http.get(realmUrl + '/users/' + encodeURIComponent(employee.subject), config);
+            throw reject(409, 'The linked login has changed. Check the employee account in Keycloak.');
+          } catch (err) {
+            if (err.response?.status !== 404) throw err;
+            previousSubject = employee.subject;
+          }
+        }
         if (!/^[0-9]{10}$/.test(employee.mobileNumber || '')) {
           throw reject(400, 'Enter a valid 10-digit primary mobile number in the employee record.');
         }
         username = employee.mobileNumber;
-        const address = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employee.email || '') ? employee.email : undefined;
+        // Keycloak requires an email for direct password login. The reserved domain cannot receive mail.
+        const address = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employee.email || '')
+          ? employee.email : `apmc-employee-${employee.memberId}@accounts.invalid`;
         created = await createKeycloakUser({ username, fullName: employee.name, email: address, password: username, grantOperator: false });
         subject = created.keycloakUserId;
+        try {
+          await verifyKeycloakLogin(username, username);
+        } catch (err) {
+          if ([400, 401].includes(err.response?.status)) {
+            throw reject(409, 'Keycloak did not accept the new mobile-number credentials. The role was not assigned.');
+          }
+          throw err;
+        }
       }
       const userUrl = realmUrl + '/users/' + encodeURIComponent(subject);
       const { operators, direct } = await operatorRolesToRemove(http, userUrl, config);
       phase = 'link';
-      await http.put(target, { apmcId, username, subject }, options(auth));
+      await http.put(target, { apmcId, username, subject, ...(previousSubject && { previousSubject }) }, options(auth));
       phase = 'grant';
       const mappings = userUrl + '/role-mappings/realm';
       if (operators.length) await http.delete(mappings, { ...config, data: operators });

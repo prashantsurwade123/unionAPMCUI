@@ -36,9 +36,19 @@ const committeeAdminAssignment = require('./committeeAdminAssignment')({
   http: axios, baseUrl: MEMBER_API_URL,
   realmUrl: `${KEYCLOAK_BASE_URL}/admin/realms/${encodeURIComponent(KEYCLOAK_REALM)}`,
   getAdminToken: getKeycloakAdminToken, createKeycloakUser, deleteKeycloakUser,
+  verifyKeycloakLogin,
 });
 app.post('/api/admin/committee-admins/assign', committeeAdminAssignment);
 app.delete('/api/admin/committee-admins/unassign', committeeAdminAssignment);
+
+async function verifyKeycloakLogin(username, password) {
+  await axios.post(
+    `${KEYCLOAK_BASE_URL}/realms/${encodeURIComponent(KEYCLOAK_REALM)}/protocol/openid-connect/token`,
+    new URLSearchParams({ grant_type: 'password', username, password,
+      client_id: KEYCLOAK_CLIENT_ID, client_secret: KEYCLOAK_CLIENT_SECRET }).toString(),
+    { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+  );
+}
 app.post('/api/admin/operators/register', require('./operatorRegistration')({
   http: axios, baseUrl: MEMBER_API_URL, createKeycloakUser, deleteKeycloakUser,
 }));

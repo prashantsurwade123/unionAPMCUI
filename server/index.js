@@ -12,6 +12,33 @@ const KEYCLOAK_ROLE = 'APMC_Operator';
 app.use('/api/members/register', express.json({ limit: '1mb' }));
 app.use('/api/v1/members', express.json({ limit: '1mb' }));
 app.use(express.json());
+app.post('/api/auth/token', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { grant_type, username, password, refresh_token } = req.body || {};
+  let grant;
+  if (grant_type === 'password' && typeof username === 'string' && typeof password === 'string') {
+    grant = { grant_type, username, password };
+  } else if (grant_type === 'refresh_token' && typeof refresh_token === 'string') {
+    grant = { grant_type, refresh_token };
+  } else {
+    return res.status(400).json({ error: 'Invalid sign-in request.' });
+  }
+  try {
+    const result = await axios.post(`${KEYCLOAK_BASE_URL}/realms/${encodeURIComponent(KEYCLOAK_REALM)}/protocol/openid-connect/token`,
+      new URLSearchParams({ ...grant, client_id: KEYCLOAK_CLIENT_ID, client_secret: KEYCLOAK_CLIENT_SECRET }).toString(),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 });
+    return res.json(result.data);
+  } catch (err) {
+    return res.status(err.response?.status || 503).json({ error: err.response?.data?.error_description || 'Sign-in is unavailable.' });
+  }
+});
+const committeeAdminAssignment = require('./committeeAdminAssignment')({
+  http: axios, baseUrl: MEMBER_API_URL,
+  realmUrl: `${KEYCLOAK_BASE_URL}/admin/realms/${encodeURIComponent(KEYCLOAK_REALM)}`,
+  getAdminToken: getKeycloakAdminToken, createKeycloakUser, deleteKeycloakUser,
+});
+app.post('/api/admin/committee-admins/assign', committeeAdminAssignment);
+app.delete('/api/admin/committee-admins/unassign', committeeAdminAssignment);
 app.post('/api/admin/operators/register', require('./operatorRegistration')({
   http: axios, baseUrl: MEMBER_API_URL, createKeycloakUser, deleteKeycloakUser,
 }));
@@ -22,7 +49,7 @@ app.use('/api/admin/operators', require('./operatorAccounts')({
 app.use('/api/apmcs', require('./apmcs')({ http: axios, baseUrl: MEMBER_API_URL }));
 app.use('/api/v1/members', require('./members')({ http: axios, baseUrl: MEMBER_API_URL }));
 app.post('/api/members/register', require('./memberRegistration')({
-  http: axios, createKeycloakUser, deleteKeycloakUser,
+  http: axios, baseUrl: MEMBER_API_URL, createKeycloakUser, deleteKeycloakUser,
 }));
 app.use('/api/v1/payment-collections', require('./paymentCollections')({ http: axios, baseUrl: MEMBER_API_URL }));
 app.use('/api/admin/accounts', require('./accountRoles')({
@@ -102,7 +129,7 @@ async function deleteKeycloakUser(userId, adminToken) {
   }
 }
 
-async function createKeycloakUser({ username, password, fullName, email }) {
+async function createKeycloakUser({ username, password, fullName, email, grantOperator = true }) {
   const adminToken = await getKeycloakAdminToken();
   const adminHeaders = { Authorization: `Bearer ${adminToken}` };
   const realmUrl = `${KEYCLOAK_BASE_URL}/admin/realms/${KEYCLOAK_REALM}`;
@@ -146,6 +173,7 @@ async function createKeycloakUser({ username, password, fullName, email }) {
       { headers: { ...adminHeaders, 'Content-Type': 'application/json' }, timeout: 10000 }
     );
 
+    if (!grantOperator) return { keycloakUserId, adminToken };
     const roleResponse = await axios.get(
       `${realmUrl}/roles/${encodeURIComponent(KEYCLOAK_ROLE)}`,
       { headers: adminHeaders, timeout: 10000 }

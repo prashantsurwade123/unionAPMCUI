@@ -4,6 +4,7 @@ import ApmcSelect from "../../components/ApmcSelect";
 import { useAuth } from "../../auth/AuthContext";
 import OperatorDashboard from "../OperatorDashboard";
 import { collectionRequest } from "../paymentCollectionsApi";
+import { retirementOption } from "../../components/RetirementStatus";
 
 async function loginRequest(apmcId, memberId, session, options = {}) {
   const { body, ...rest } = options;
@@ -112,6 +113,7 @@ export default function MemberLoginStatusPage() {
               loading={Boolean(apmcId) && members === null && !memberError}
               onChange={(_, choice) => { setMember(choice); clearStatus(); }}
               getOptionKey={(option) => option.memberId}
+              renderOption={retirementOption}
               getOptionLabel={(option) => [option.memberNameMarathi, option.memberNameEnglish].filter(Boolean).join(" / ")
                 || `Member ${option.memberId}`}
               isOptionEqualToValue={(option, choice) => option.memberId === choice.memberId}

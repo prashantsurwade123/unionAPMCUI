@@ -33,14 +33,17 @@ export default function LoginPage() {
       const user = await login({ username, password });
       const isAdmin = user.roles?.includes("APMC_Admin");
       const isOperator = user.roles?.includes("APMC_Operator");
+      const isCommitteeAdmin = user.roles?.includes("APMC_SPEC_Admin");
       const dashboard = isAdmin
         ? "/admin/dashboard"
-        : isOperator ? "/operator/dashboard" : "/";
+        : isCommitteeAdmin ? "/committee/register" : isOperator ? "/operator/dashboard" : "/";
       const canReturn = (["/admin/dashboard", "/admin/profile", "/admin/members", "/admin/member-password", "/admin/account-role", "/admin/payment-collection",
-        "/admin/print-payment-receipt", "/admin/account-status", "/admin/operator-registration", "/admin/users",
+        "/admin/print-payment-receipt", "/admin/account-status", "/admin/operator-registration", "/admin/users", "/admin/committee-admins",
         ...adminPages.map((page) => "/admin/" + page.slug)].includes(from) && isAdmin) ||
         (["/operator/dashboard", "/operator/profile", "/operator/members", "/operator/payments",
-          "/member-registration", "/payment", "/payment/receipts"].includes(from) && isOperator);
+          "/member-registration", "/payment", "/payment/receipts"].includes(from) && isOperator) ||
+        (["/committee/register", "/committee/members", "/committee/payment", "/committee/receipts", "/committee/profile"]
+          .includes(from) && isCommitteeAdmin);
       navigate(canReturn ? { pathname: from, search: location.state?.from?.search } : dashboard, { replace: true });
     } catch (err) {
       setError(err.message || "Login failed");

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, Checkbox, CircularProgress, Grid, InputAdornment, MenuItem, Paper, Stack,
+  Dialog, DialogActions, DialogContent, DialogTitle,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
@@ -14,18 +15,80 @@ import { collectionRequest, formatPaymentAmount } from "./paymentCollectionsApi"
 
 const amountPattern = /^\d{1,17}(\.\d{1,2})?$/;
 
-export default function Payment({ receiptPath = "/payment/receipts" }) {
+function changeRange(range, field, value) {
+  const clearEnd = field === "fromMonth" && value?.isValid() && range.toMonth?.isBefore(value, "month");
+  return { ...range, [field]: value, ...(clearEnd && { toMonth: null }) };
+}
+
+function monthCount({ fromMonth, toMonth }) {
+  if (!fromMonth?.isValid() || !toMonth?.isValid()) return 0;
+  return Math.max(0, toMonth.startOf("month").diff(fromMonth.startOf("month"), "month") + 1);
+}
+
+function rangeKey(range) {
+  return monthCount(range) ? range.fromMonth.format("YYYY-MM") + "/" + range.toMonth.format("YYYY-MM") : "";
+}
+
+function rangeLabel(range) {
+  const count = monthCount(range);
+  if (!count) return "Choose months";
+  const first = range.fromMonth.format("MMM YYYY");
+  return count === 1 ? first : `${first} – ${range.toMonth.format("MMM YYYY")} (${count} महिने)`;
+}
+
+function MonthField({ name, label, period, onChange, disabled }) {
+  const earliestMonth = name === "toMonth" && period.fromMonth?.isValid()
+    ? period.fromMonth.startOf("month") : undefined;
+  return <DatePicker label={label} views={["year", "month"]} openTo="month"
+    value={period[name]} onChange={(value) => onChange(name, value)} disabled={disabled}
+    minDate={earliestMonth}
+    slotProps={{
+      textField: {
+        fullWidth: true,
+        helperText: earliestMonth && `Available from ${earliestMonth.format("MMM YYYY")}. Earlier months are disabled.`,
+      },
+      openPickerButton: { "aria-label": `Choose ${label.toLowerCase()}` },
+      monthButton: earliestMonth && {
+        sx: { "&&:disabled": { bgcolor: "action.disabledBackground", color: "text.secondary", textDecoration: "line-through" } },
+      },
+    }} />;
+}
+
+function EmployeePeriodDialog({ employee, individual, onApply, onClose }) {
+  const [draft, setDraft] = useState(employee.period);
+  const change = (field, value) => setDraft((current) => changeRange(current, field, value));
+  return <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="employee-period-title">
+    <DialogTitle id="employee-period-title">वर्गणी कालावधी / Employee period</DialogTitle>
+    <DialogContent>
+      <Stack spacing={2} sx={{ pt: 1 }}>
+        <Typography>{employee.name} (#{employee.id})</Typography>
+        <LocalizationProvider dateAdapter={AdapterDayjs}>
+          <MonthField name="fromMonth" label="Employee from month" period={draft} onChange={change} />
+          <MonthField name="toMonth" label="Employee to month" period={draft} onChange={change} />
+        </LocalizationProvider>
+      </Stack>
+    </DialogContent>
+    <DialogActions sx={{ flexWrap: "wrap" }}>
+      {individual && <Button onClick={() => onApply(null)}>Use shared period</Button>}
+      <Button onClick={onClose}>Cancel</Button>
+      <Button variant="contained" disabled={!monthCount(draft)} onClick={() => onApply(draft)}>Apply period</Button>
+    </DialogActions>
+  </Dialog>;
+}
+
+export default function Payment({ receiptPath = "/payment/receipts", committee }) {
   const { auth, refreshAccessToken } = useAuth();
   const session = useRef({ auth, refreshAccessToken });
   session.current = { auth, refreshAccessToken };
 
-  const [apmcId, setApmcId] = useState("");
+  const [apmcId, setApmcId] = useState(committee?.apmcId ?? "");
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [months, setMonths] = useState({ fromMonth: null, toMonth: null });
+  const [editor, setEditor] = useState(null);
   const [showRemarks, setShowRemarks] = useState(false);
   const [values, setValues] = useState(() => ({
     receiptDate: dayjs().format("YYYY-MM-DD"),
@@ -38,7 +101,7 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const query = apmcId === "" ? "" : `?apmcId=${encodeURIComponent(apmcId)}`;
+    const query = apmcId === "" ? "?eligibleOnly=true" : `?apmcId=${encodeURIComponent(apmcId)}&eligibleOnly=true`;
     collectionRequest("/members" + query, { signal: controller.signal }, session)
       .then((rows) => {
         if (!Array.isArray(rows)) throw new Error("The member list could not be read.");
@@ -68,24 +131,32 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
     setValues((current) => ({ ...current, [name]: value }));
   };
   const changeMonth = (field, value) => {
-    setMonths((current) => {
-      const clearToMonth = field === "fromMonth" && value?.isValid()
-        && current.toMonth?.isBefore(value, "month");
-      return { ...current, [field]: value, ...(clearToMonth && { toMonth: null }) };
-    });
+    setSaveError("");
+    setMonths((current) => changeRange(current, field, value));
   };
-  const { fromMonth, toMonth } = months;
-  const periodKey = fromMonth?.isValid() && toMonth?.isValid()
-    && !toMonth.isBefore(fromMonth, "month")
-    ? `${fromMonth.format("YYYY-MM")}/${toMonth.format("YYYY-MM")}` : "";
-  const monthCount = periodKey
-    ? toMonth.startOf("month").diff(fromMonth.startOf("month"), "month") + 1 : 0;
-  const periodAmount = ({ memberId, monthlyFee }) => {
+  const periodFor = (id) => selected[id]?.period ?? months;
+  const beyondRetirement = (member) => {
+    const end = periodFor(member.memberId).toMonth;
+    return member.retirementStatus === "RETIRED" ||
+      (member.dor && end?.isValid() && end.endOf("month").format("YYYY-MM-DD") > member.dor);
+  };
+  const periodAmount = (member) => {
+    if (beyondRetirement(member)) return "";
+    const { memberId, monthlyFee } = member;
     const override = selected[memberId];
-    if (monthlyFee == null || override?.periodKey === periodKey) return override?.amount ?? "";
-    return monthCount ? String(monthlyFee * monthCount) : "";
+    const period = periodFor(memberId);
+    if (monthlyFee == null || override?.periodKey === rangeKey(period)) return override?.amount ?? "";
+    const count = monthCount(period);
+    return count ? String(monthlyFee * count) : "";
+  };
+  const applyPeriod = (period) => {
+    const { id } = editor;
+    setSelected((current) => ({ ...current, [id]: { ...current[id], period } }));
+    setSaveError("");
+    setEditor(null);
   };
   const toggleMember = (id, checked) => {
+    setSaveError("");
     setSelected((current) => {
       const next = { ...current };
       if (checked) next[id] = null;
@@ -94,9 +165,14 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
     });
   };
   const payments = members.filter(({ memberId }) => selected[memberId] !== undefined)
-    .map((member) => ({ memberId: String(member.memberId), amount: periodAmount(member) }));
+    .map((member) => {
+      const custom = selected[member.memberId]?.period;
+      return { memberId: String(member.memberId), amount: periodAmount(member),
+        ...(custom && { fromMonth: custom.fromMonth.format("YYYY-MM"), toMonth: custom.toMonth.format("YYYY-MM") }) };
+    });
   const allSelected = members.length > 0 && payments.length === members.length;
   const selectAll = (event) => {
+    setSaveError("");
     setSelected(event.target.checked
       ? Object.fromEntries(members.map(({ memberId }) => [memberId, selected[memberId] ?? null]))
       : {});
@@ -107,11 +183,17 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
     if (submitting.current || !payments.length) return;
     setSaveError("");
     setReceipt(null);
-    if (!months.fromMonth?.isValid() || !months.toMonth?.isValid()) {
+    const ineligible = members.find((member) => selected[member.memberId] !== undefined && beyondRetirement(member));
+    if (ineligible) {
+      setSaveError(`Check the fee period for employee #${ineligible.memberId}. Retirement date: ${ineligible.dor}.`);
+      return;
+    }
+    const usesShared = payments.some((payment) => !payment.fromMonth);
+    if (usesShared && (!months.fromMonth?.isValid() || !months.toMonth?.isValid())) {
       setSaveError("Choose both From month and To month.");
       return;
     }
-    if (months.toMonth.isBefore(months.fromMonth, "month")) {
+    if (usesShared && months.toMonth.isBefore(months.fromMonth, "month")) {
       setSaveError("To month must be the same as or later than From month.");
       return;
     }
@@ -127,8 +209,7 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
         method: "POST",
         body: JSON.stringify({
           ...values,
-          fromMonth: months.fromMonth.format("YYYY-MM"),
-          toMonth: months.toMonth.format("YYYY-MM"),
+          ...(usesShared && { fromMonth: months.fromMonth.format("YYYY-MM"), toMonth: months.toMonth.format("YYYY-MM") }),
           apmcId: apmcId === "" ? null : String(apmcId),
           modeNo: values.modeNo.trim() || null,
           modeDate: values.modeDate || null,
@@ -152,33 +233,6 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
       slotProps={{ inputLabel: { shrink: true } }} />
   );
 
-  const monthField = (name, label) => {
-    const earliestMonth = name === "toMonth" && months.fromMonth?.isValid()
-      ? months.fromMonth.startOf("month")
-      : undefined;
-    return (
-      <DatePicker label={label} views={["year", "month"]} openTo="month"
-        value={months[name]} onChange={(value) => changeMonth(name, value)} disabled={saving}
-        minDate={earliestMonth}
-        slotProps={{
-          textField: {
-            fullWidth: true,
-            helperText: earliestMonth && `Available from ${earliestMonth.format("MMM YYYY")}. Earlier months are disabled.`,
-          },
-          openPickerButton: { "aria-label": `Choose ${label.toLowerCase()}` },
-          monthButton: earliestMonth && {
-            sx: {
-              "&&:disabled": {
-                bgcolor: "action.disabledBackground",
-                color: "text.secondary",
-                textDecoration: "line-through",
-              },
-            },
-          },
-        }} />
-    );
-  };
-
   return (
     <Paper variant="outlined" sx={{ overflow: "hidden", borderRadius: 2 }}>
       <Stack direction="row" spacing={2}
@@ -191,17 +245,18 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
       </Stack>
 
       <Stack component="form" onSubmit={submit} spacing={3} sx={{ p: { xs: 2, sm: 4 } }}>
-        <ApmcSelect value={apmcId} onChange={changeApmc} disabled={saving} />
+        {committee ? <TextField label="बाजार समिती" value={committee.name} disabled fullWidth /> :
+          <ApmcSelect value={apmcId} onChange={changeApmc} disabled={saving} />}
 
         <Box>
           <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>पावती तपशील / Receipt details</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            Choose the first and last months covered by the payment.
+            Choose the shared fee period. Select an employee and use “Change period” for different months.
           </Typography>
           <LocalizationProvider dateAdapter={AdapterDayjs}>
             <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>{monthField("fromMonth", "From month")}</Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>{monthField("toMonth", "To month")}</Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }}><MonthField name="fromMonth" label="From month" period={months} onChange={changeMonth} disabled={saving} /></Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }}><MonthField name="toMonth" label="To month" period={months} onChange={changeMonth} disabled={saving} /></Grid>
               <Grid size={{ xs: 12, sm: 6, md: 4 }}>{dateField("receiptDate", "Receipt date", true)}</Grid>
             </Grid>
           </LocalizationProvider>
@@ -263,13 +318,14 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
                         slotProps={{ input: { "aria-label": "Select all listed members" } }} />
                     </TableCell>
                     <TableCell>Member name</TableCell>
-                    <TableCell>APMC ID</TableCell>
+                    <TableCell>पद / Post</TableCell>
+                    <TableCell>वर्गणी कालावधी / Fee period</TableCell>
                     <TableCell>Period amount (₹)</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {members.map((member) => {
-                    const { memberId, memberNameMarathi, memberNameEnglish, apmcId: memberApmcId } = member;
+                    const { memberId, memberNameMarathi, memberNameEnglish, postName } = member;
                     const checked = selected[memberId] !== undefined;
                     const name = memberNameMarathi || memberNameEnglish || `Member ${memberId}`;
                     return (
@@ -280,13 +336,20 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
                             slotProps={{ input: { "aria-label": `Select ${name} (${memberId})` } }} />
                         </TableCell>
                         <TableCell component="th" scope="row">{name}</TableCell>
-                        <TableCell>{memberApmcId || "—"}</TableCell>
+                        <TableCell>{postName?.trim() || "पद नोंदलेले नाही"}</TableCell>
+                        <TableCell>{checked && <Stack alignItems="flex-start">
+                          <Typography variant="body2">{rangeLabel(periodFor(memberId))}</Typography>
+                          <Button size="small" disabled={saving} aria-label={`Change period for ${name} (${memberId})`}
+                            onClick={() => setEditor({ id: memberId, name, period: periodFor(memberId) })}>
+                            {selected[memberId]?.period ? "Individual" : "Shared"} · Change period
+                          </Button>
+                        </Stack>}</TableCell>
                         <TableCell sx={{ width: 160 }}>
-                          {checked && (
+                          {checked && (beyondRetirement(member) ? <Typography color="error" variant="body2">Period exceeds retirement date</Typography> :
                             <TextField size="small" fullWidth required disabled={saving}
                               value={periodAmount(member)}
                               onChange={(event) => setSelected((current) => ({
-                                ...current, [memberId]: { amount: event.target.value, periodKey },
+                                ...current, [memberId]: { ...current[memberId], amount: event.target.value, periodKey: rangeKey(periodFor(memberId)) },
                               }))}
                               slotProps={{
                                 input: { startAdornment: <InputAdornment position="start">₹</InputAdornment> },
@@ -305,7 +368,7 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
 
         {saveError && <Alert severity="error">{saveError}</Alert>}
         {receipt && (
-          <Alert severity="success" action={
+          <Alert severity="success" action={receiptPath &&
             <Button color="inherit" size="small" href={`${receiptPath}?receiptId=${encodeURIComponent(receipt.receiptId)}`}>
               पावती प्रिंट / Print receipt
             </Button>
@@ -320,6 +383,8 @@ export default function Payment({ receiptPath = "/payment/receipts" }) {
           </Button>
         </Box>
       </Stack>
+      {editor && <EmployeePeriodDialog employee={editor} individual={Boolean(selected[editor.id]?.period)}
+        onApply={applyPeriod} onClose={() => setEditor(null)} />}
     </Paper>
   );
 }

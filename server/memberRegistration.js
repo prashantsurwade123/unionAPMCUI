@@ -1,6 +1,5 @@
-const backendUrl = "http://localhost:8081/api/v1/members";
-
-module.exports = function memberRegistration({ http, createKeycloakUser, deleteKeycloakUser }) {
+module.exports = function memberRegistration({ http, baseUrl = "http://localhost:8081", createKeycloakUser, deleteKeycloakUser }) {
+  const backendUrl = baseUrl + "/api/v1/members";
   return async (req, res) => {
     res.set("Cache-Control", "no-store");
     const authorization = req.headers.authorization;
@@ -17,10 +16,11 @@ module.exports = function memberRegistration({ http, createKeycloakUser, deleteK
     let account;
     let stage = "validation";
     try {
-      await http.post(backendUrl + "/registration-check", member, options);
+      const check = await http.post(backendUrl + "/registration-check", member, options);
       stage = "account";
       account = await createKeycloakUser({
         username: member.username, password, fullName: member.memberNameEnglish, email: member.emailId,
+        grantOperator: check.headers?.["x-committee-registration"] !== "true",
       });
       stage = "save";
       const response = await http.post(backendUrl + "/register", member, options);

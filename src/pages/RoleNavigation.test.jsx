@@ -27,6 +27,9 @@ beforeEach(() => {
 
 test.each([
   [["APMC_Operator"], undefined, "/operator/dashboard"],
+  [["APMC_SPEC_Admin"], "/admin/dashboard", "/committee/register"],
+  [["APMC_SPEC_Admin"], "/committee/payment", "/committee/payment"],
+  [["APMC_SPEC_Admin"], "/committee/receipts", "/committee/receipts"],
   [["APMC_Admin"], undefined, "/admin/dashboard"],
   [["APMC_Operator"], "/admin/dashboard", "/operator/dashboard"],
   [["APMC_Admin"], "/payment", "/admin/dashboard"],
@@ -44,6 +47,17 @@ test.each([
   fireEvent.submit(container.querySelector("form"));
   await waitFor(() => expect(screen.getByText("Correct destination")).toBeInTheDocument());
   expect(login).toHaveBeenCalledWith({ username: "test-user", password: "test-password" });
+});
+
+test("committee admins see both operator menu groups with committee routes", () => {
+  useAuth.mockReturnValue({ auth: { username: "test-user", roles: ["APMC_SPEC_Admin"] }, logout: jest.fn() });
+  render(<MemoryRouter initialEntries={["/committee/register"]}><OperatorDashboard><div>Committee workspace</div></OperatorDashboard></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Member registration" })).toHaveAttribute("href", "/committee/register");
+  expect(screen.getByRole("link", { name: "Member Register" })).toHaveAttribute("href", "/committee/members");
+  fireEvent.click(screen.getByRole("button", { name: "Payment" }));
+  expect(screen.getByRole("link", { name: "Payment Collection" })).toHaveAttribute("href", "/committee/payment");
+  expect(screen.getByRole("link", { name: "Print Payment Receipt" })).toHaveAttribute("href", "/committee/receipts");
+  expect(screen.queryByRole("button", { name: "Operator" })).not.toBeInTheDocument();
 });
 
 test.each([
@@ -74,30 +88,43 @@ test.each([
 });
 
 
-test("dashboard renders receipt totals and switches between six and twelve collection months", async () => {
-  useAuth.mockReturnValue({ auth: { username: "test-admin", accessToken: "dashboard-token", roles: ["APMC_Admin"] }, logout: jest.fn() });
+test.each([
+  ["/admin/dashboard", "APMC_Admin", "/admin/print-payment-receipt"],
+  ["/operator/dashboard", "APMC_Operator", "/payment/receipts"],
+])("%s shows the requested metrics and switches collection months", async (path, role, receiptPath) => {
+  useAuth.mockReturnValue({ auth: { username: "test-user", accessToken: "dashboard-token", roles: [role] }, logout: jest.fn() });
   const months = Array.from({ length: 12 }, (_, index) => ({
-    month: `2026-${String(index + 1).padStart(2, "0")}-01`, amount: index === 11 ? "300.50" : "0.00", receipts: index === 11 ? 1 : 0,
+    month: `2026-${String(index + 1).padStart(2, "0")}-01`, amount: index >= 10 ? "150.25" : "0.00", receipts: index >= 10 ? 1 : 0,
   }));
   const originalFetch = global.fetch;
   global.fetch = jest.fn(async (url) => ({
     ok: true, status: 200, json: async () => url.endsWith("/dashboard") ? {
-      totals: { members: 7, committees: 3, receipts: 1, amount: "300.50" }, operators: 2, months,
-      committees: [{ id: "a", name: "Market A", members: 7 }],
+      totals: { employees: 4580, members: 2, committees: 3, receipts: 1, amount: "300.50", receivedThisMonth: "300.50" }, operators: 2, months,
+      committees: [{ id: "a", name: "Market A", members: 2 }],
       receipts: [{ id: "12", date: "2026-12-01", mode: "Cash", members: 2, amount: "300.50" }],
     } : { displayName: "Admin" },
   }));
   try {
-    render(<MemoryRouter initialEntries={["/admin/dashboard"]}><OperatorDashboard /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[path]}><OperatorDashboard /></MemoryRouter>);
     expect(await screen.findByText("Market A")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "#12" })).toHaveAttribute("href", "/admin/print-payment-receipt?receiptId=12");
-    const chart = screen.getByRole("group", { name: "पावती दिनांकानुसार मासिक संकलन" });
+    expect(screen.getByRole("link", { name: /एकूण कर्मचारी/ })).toHaveTextContent("4,580");
+    expect(screen.getByText("एकूण सभासद (चालू महिना)").parentElement.querySelector("strong")).toHaveTextContent(/^2$/);
+    expect(screen.queryByText("बाजार समित्या")).not.toBeInTheDocument();
+    expect(screen.queryByText("नोंदणीकृत ऑपरेटर")).not.toBeInTheDocument();
+    expect(Boolean(screen.queryByText("या महिन्यात जमा"))).toBe(role === "APMC_Operator");
+    if (role === "APMC_Operator") expect(screen.getByText("या महिन्यात जमा").parentElement).toHaveTextContent("₹300.50");
+    expect(screen.getByRole("link", { name: "#12" })).toHaveAttribute("href", receiptPath + "?receiptId=12");
+    const chart = screen.getByRole("group", { name: "वर्गणी कालावधीनुसार मासिक संकलन" });
     expect(chart.querySelectorAll("button")).toHaveLength(6);
+    const november = screen.getByRole("button", { name: /नोव्हेंबर.*₹150\.25/ });
+    fireEvent.click(november);
+    expect(november).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/नोव्हेंबर.*1 पावती/).parentElement).toHaveTextContent("₹150.25");
     fireEvent.click(screen.getByRole("button", { name: "12 महिने" }));
     expect(chart.querySelectorAll("button")).toHaveLength(12);
     fireEvent.click(chart.querySelector("button"));
     expect(chart.querySelector("button")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByText("₹300.50")).toHaveLength(2);
+    expect(screen.getByRole("row", { name: /#12/ })).toHaveTextContent("₹300.50");
   } finally {
     global.fetch = originalFetch;
   }

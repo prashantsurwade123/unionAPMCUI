@@ -33,6 +33,7 @@ import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { useAuth } from "../auth/AuthContext";
 import ApmcSelect from "../components/ApmcSelect";
+import { RetirementStatus } from "../components/RetirementStatus";
 import { authenticatedJsonRequest } from "./paymentCollectionsApi";
 
 // ---- Dropdown option lists (edit these to match your real lookup tables) ----
@@ -109,7 +110,6 @@ function formDataFromMember(member) {
     mobile_no2: value("mobile_no2", "mobileNo2") || "",
     alternate_mobile_no: value("alternate_mobile_no", "alternateMobileNo") || "",
     whatsapp_mobile_preference: value("whatsapp_mobile_preference", "whatsappMobilePreference") || "",
-    retirement_age: value("retirement_age", "retirementAge") ?? "",
     apmc_id: value("apmc_id", "apmcId") || "",
     pay_scale: value("pay_scale", "payScale") || "",
     basic_pay: value("basic_pay", "basicPay") ?? "",
@@ -148,7 +148,6 @@ const initialState = {
   mobile_no2: "",
   alternate_mobile_no: "",
   whatsapp_mobile_preference: "",
-  retirement_age: "",
   apmc_id: "",
   pay_scale: "",
   basic_pay: "",
@@ -162,7 +161,7 @@ const initialState = {
   handicap: false,
 };
 
-export default function RegistrationForm({ embedded = false, memberToEdit = null, onUpdateSuccess, onCancel }) {
+export default function RegistrationForm({ embedded = false, memberToEdit = null, onUpdateSuccess, onCancel, committee }) {
   const { auth, refreshAccessToken } = useAuth();
   const session = useRef({ auth, refreshAccessToken });
   session.current = { auth, refreshAccessToken };
@@ -171,12 +170,14 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
   const [postError, setPostError] = useState(false);
   const [postAttempt, setPostAttempt] = useState(0);
   const whatsappChoiceId = useId();
-  const [formData, setFormData] = useState(() => memberToEdit ? formDataFromMember(memberToEdit) : initialState);
+  const blankForm = committee ? { ...initialState, apmc_id: committee.apmcId } : initialState;
+  const [formData, setFormData] = useState(() => memberToEdit ? formDataFromMember(memberToEdit) : blankForm);
   const [errors, setErrors] = useState({});
   const [photoPreview, setPhotoPreview] = useState(null);
   const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error' | null
   const [errorMessage, setErrorMessage] = useState("");
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [savedMember, setSavedMember] = useState(null);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
   const transliterationRequest = useRef(0);
@@ -307,13 +308,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
     if (formData.uan && !/^\d{12}$/.test(formData.uan))
       newErrors.uan = "12 अंकी UAN क्रमांक टाका";
 
-    if (
-      formData.retirement_age &&
-      (!/^\d+$/.test(formData.retirement_age) || Number(formData.retirement_age) <= 0
-        || Number(formData.retirement_age) > 2147483647)
-    )
-      newErrors.retirement_age = "योग्य वय टाका";
-
     for (const field of ["basic_pay", "grade_pay"]) {
       const value = formData[field];
       if (value !== "" && (!/^\d+$/.test(value) || Number(value) > 2147483647)) {
@@ -362,7 +356,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
         mobileNo2: formData.mobile_no2,
         alternateMobileNo: formData.alternate_mobile_no,
         whatsappMobilePreference: formData.whatsapp_mobile_preference || undefined,
-        retirementAge: formData.retirement_age ? Number(formData.retirement_age) : null,
         apmcId: formData.apmc_id,
         payScale: formData.pay_scale,
         basicPay: formData.basic_pay === "" ? null : Number(formData.basic_pay),
@@ -425,11 +418,12 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
         throw new Error("नोंदणीची पुष्टी मिळाली नाही. पुन्हा प्रयत्न करण्यापूर्वी सभासद नोंदवही तपासा.");
       }
       setSubmitStatus("success");
+      setSavedMember(saved);
       setConfirmationOpen(true);
       if (memberToEdit) {
         onUpdateSuccess?.();
       } else {
-        setFormData(initialState);
+        setFormData(blankForm);
         setPhotoPreview(null);
       }
     } catch (err) {
@@ -541,7 +535,8 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
             <SectionTitle>वैयक्तिक माहिती</SectionTitle>
             <Grid container spacing={3}>
               <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
-                <ApmcSelect value={formData.apmc_id} onChange={handleChange} compact />
+                {committee ? <TextField label="बाजार समिती" value={committee.name} fullWidth disabled /> :
+                  <ApmcSelect value={formData.apmc_id} onChange={handleChange} compact />}
               </Grid>
               <Grid size={12}>
                 <Alert severity="info">
@@ -777,12 +772,11 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
                   fullWidth
                   type="number"
                   label="निवृत्ती वय (Retirement Age)"
-                  name="retirement_age"
-                  value={formData.retirement_age}
-                  onChange={handleChange}
-                  error={!!errors.retirement_age}
-                  helperText={errors.retirement_age}
+                  disabled
+                  value={posts?.find((post) => String(post.postId) === String(formData.post_id))?.retirementAge ?? ""}
+                  helperText="Calculated from the selected post"
                 />
+                {memberToEdit && <Typography component="div" variant="body2">Recorded retirement status · <RetirementStatus member={memberToEdit} /></Typography>}
               </Grid>
 
 
@@ -1022,7 +1016,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
                 variant="outlined"
                 startIcon={<RestartAltRoundedIcon />}
                 onClick={() => {
-                  setFormData(memberToEdit ? formDataFromMember(memberToEdit) : initialState);
+                  setFormData(memberToEdit ? formDataFromMember(memberToEdit) : blankForm);
                   setPhotoPreview(null);
                   setErrors({});
                   setSubmitStatus(null);
@@ -1117,6 +1111,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
           </Typography>
         </Box>
         <DialogContent sx={{ px: 4, pt: 3, pb: 1 }}>
+          {savedMember?.retirementStatus && <RetirementStatus member={savedMember} />}
           <Typography color="text.primary" sx={{ fontSize: "1.05rem", lineHeight: 1.8 }}>
             {memberToEdit ? "सभासदाची अद्ययावत माहिती जतन करण्यात आली आहे." : "सदस्याची माहिती यशस्वीरीत्या नोंदवण्यात आली आहे."}
           </Typography>

@@ -19,7 +19,7 @@ module.exports = function memberPasswords({ http, baseUrl, realm, clientId, clie
       );
       if (identity.active !== true) return res.status(401).json({ message: 'Your session has expired. Please sign in again.' });
       const roles = [...(identity.realm_access?.roles || []), ...Object.values(identity.resource_access || {}).flatMap((resource) => resource.roles || [])];
-      if (!roles.includes('APMC_Admin')) return res.status(403).json({ message: 'Only an APMC Admin can change member passwords.' });
+      if (!require('./mainAdmin')(roles)) return res.status(403).json({ message: 'Only an APMC Admin can change member passwords.' });
 
       const { apmcId, memberId, password } = req.body || {};
       if (typeof apmcId !== 'string' || !apmcId.trim() || apmcId.length > 255 ||

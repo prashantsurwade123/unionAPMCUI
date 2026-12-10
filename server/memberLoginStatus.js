@@ -19,7 +19,7 @@ module.exports = function memberLoginStatus({ http, baseUrl, realm, clientId, cl
       if (identity.active !== true) return res.status(401).json({ message: "Please sign in again." });
       const roles = [...(identity.realm_access?.roles || []),
         ...Object.values(identity.resource_access || {}).flatMap((resource) => resource.roles || [])];
-      if (!roles.includes("APMC_Admin")) return res.status(403).json({ message: "Only an APMC Admin can manage member logins." });
+      if (!require('./mainAdmin')(roles)) return res.status(403).json({ message: "Only an APMC Admin can manage member logins." });
 
       const { memberId } = req.params;
       const { apmcId } = req.query;

@@ -16,7 +16,7 @@ module.exports = function accountRoles({ http, baseUrl, realm, clientId, clientS
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 });
       if (data.active !== true) return res.status(401).json({ message: 'Your session has expired. Please sign in again.' });
       const roles = [...(data.realm_access?.roles || []), ...Object.values(data.resource_access || {}).flatMap((resource) => resource.roles || [])];
-      if (!roles.includes('APMC_Admin')) return res.status(403).json({ message: 'Only an Admin can manage account roles.' });
+      if (!require('./mainAdmin')(roles)) return res.status(403).json({ message: 'Only an Admin can manage account roles.' });
       req.adminIdentity = data;
       next();
     } catch {

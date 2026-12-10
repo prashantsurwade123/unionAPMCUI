@@ -1,21 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-// Keep development requests same-origin. setupProxy.js forwards /realms to
-// Keycloak, avoiding a browser CORS request.
-const KEYCLOAK_URL = process.env.REACT_APP_KEYCLOAK_URL || "";
-const KEYCLOAK_REALM = process.env.REACT_APP_KEYCLOAK_REALM || "APMC_UNION";
-const KEYCLOAK_CLIENT_ID =
-  process.env.REACT_APP_KEYCLOAK_CLIENT_ID || "member_registration_service";
-const KEYCLOAK_CLIENT_SECRET =
-  process.env.REACT_APP_KEYCLOAK_CLIENT_SECRET ||
-  "T6Cng2vC4FnlNfG5JDZPcYS8lpf6lPzr";
-
 const AuthContext = createContext(null);
-
-const tokenEndpoint = () => {
-  const baseUrl = KEYCLOAK_URL ? KEYCLOAK_URL : "";
-  return `${baseUrl}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token`;
-};
 
 function decodeJwt(token) {
   if (!token) return null;
@@ -35,21 +20,17 @@ function getRoles(tokenPayload) {
   const resourceRoles = Object.values(tokenPayload.resource_access || {}).flatMap(
     (resource) => resource.roles || [],
   );
-  return Array.from(new Set([...realmRoles, ...resourceRoles]));
+  const roles = Array.from(new Set([...realmRoles, ...resourceRoles]));
+  if (roles.some((role) => ["APMC_SPEC_Admin", "APMC_SPEC_ADMIN"].includes(role))) return ["APMC_SPEC_Admin"];
+  return roles;
 }
 
 async function requestToken(parameters) {
-  const body = new URLSearchParams({
-    client_id: KEYCLOAK_CLIENT_ID,
-    client_secret: KEYCLOAK_CLIENT_SECRET,
-    ...parameters,
-  });
-  const response = await fetch(tokenEndpoint(), {
+  const response = await fetch("/api/auth/token", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: body.toString(),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(parameters),
   });
-
   if (!response.ok) {
     const errorText = await response.text();
     try {
@@ -152,6 +133,7 @@ export function AuthProvider({ children }) {
       refreshAccessToken,
       isOperator: auth?.roles?.includes("APMC_Operator"),
       isAdmin: auth?.roles?.includes("APMC_Admin"),
+      isCommitteeAdmin: auth?.roles?.includes("APMC_SPEC_Admin"),
     }),
     [auth, refreshAccessToken],
   );

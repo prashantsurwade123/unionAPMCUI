@@ -11,6 +11,25 @@ jest.mock("react-router-dom", () => {
 });
 jest.mock("../auth/AuthContext", () => ({ useAuth: jest.fn() }));
 
+test("prints one mixed-period receipt with each employee's name and dates above the table", async () => {
+  useAuth.mockReturnValue({ auth: { accessToken: "test-token" } });
+  const originalFetch = global.fetch;
+  const receipt = { receiptId: "23", receiptDate: "2028-03-10", modeName: "Cash" };
+  const rows = [
+    { ...receipt, memberId: "1", paymentId: "31", memberNameEnglish: "Asha", amount: "100.00", fromDate: "2028-01-01", toDate: "2028-01-31" },
+    { ...receipt, memberId: "2", paymentId: "32", memberNameEnglish: "Ravi", amount: "400.00", fromDate: "2028-02-01", toDate: "2028-03-31" },
+  ];
+  global.fetch = jest.fn(async (path) => ({ ok: true, json: async () => path.endsWith("/receipts?receiptId=23") ? rows : { rows, hasNext: false } }));
+  try {
+    render(<MemoryRouter><PrintPaymentReceipt /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Preview receipt 23" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText("Asha (#1) · 01 Jan 2028 – 31 Jan 2028")).toBeInTheDocument();
+    expect(dialog.getByText("Ravi (#2) · 01 Feb 2028 – 31 Mar 2028")).toBeInTheDocument();
+    expect(document.querySelector(".receipt-print-sheet")).toHaveTextContent("₹500.00");
+  } finally { global.fetch = originalFetch; }
+});
+
 test("finds receipts for a member selected by name within an APMC", async () => {
   useAuth.mockReturnValue({ auth: { accessToken: "test-token" } });
   const originalFetch = global.fetch;
@@ -67,6 +86,8 @@ test("lists saved receipts immediately and loads the next page", async () => {
     render(<MemoryRouter><PrintPaymentReceipt /></MemoryRouter>);
     const grid = within(await screen.findByRole("table", { name: "Saved member receipts" }));
     expect(grid.getByRole("columnheader", { name: "APMC Name" })).toBeInTheDocument();
+    expect(grid.getByRole("columnheader", { name: "कालावधी / Duration" })).toBeInTheDocument();
+    expect(grid.getByRole("cell", { name: "—" })).toBeInTheDocument();
     expect(grid.queryByRole("columnheader", { name: "Member" })).not.toBeInTheDocument();
     expect(grid.getByRole("cell", { name: "Pune" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preview receipt 42" })).toBeInTheDocument();
@@ -96,31 +117,44 @@ test("lists and prints one shared receipt containing every member and the total"
     receiptId: "42", receiptDate: "2026-12-03", fromDate: "2026-12-01", toDate: "2027-02-28",
     modeName: "Online", modeNo: "TXN-001", apmcId: "101",
   };
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: true, json: async () => ({ rows: [
-      { ...receipt, paymentId: "25", memberId: "1", memberNameMarathi: "आशा पाटील", amount: "150.50" },
-      { ...receipt, paymentId: "26", memberId: "2", memberNameMarathi: "रवी शिंदे", amount: "200.00" },
-    ], hasNext: false }),
-  });
+  const rows = [
+    { ...receipt, paymentId: "25", memberId: "1", memberNameMarathi: "आशा पाटील", amount: "150.50" },
+    { ...receipt, paymentId: "26", memberId: "2", memberNameMarathi: "रवी शिंदे", amount: "200.00" },
+  ];
+  global.fetch = jest.fn(async (path) => ({
+    ok: true, json: async () => path.endsWith("/receipts?receiptId=42")
+      ? [{ ...rows[0], postName: "सचिव" }, { ...rows[1], postName: "लेखापाल" }]
+      : { rows, hasNext: false },
+  }));
   try {
     render(
       <MemoryRouter initialEntries={["/admin/print-payment-receipt?receiptId=42"]}><PrintPaymentReceipt /></MemoryRouter>,
     );
     const grid = within(await screen.findByRole("table", { name: "Matching member payments" }));
     expect(grid.getAllByRole("row")).toHaveLength(2);
+    expect(grid.getByRole("cell", { name: "Dec 2026 – Feb 2027 (3 महिने)" })).toBeInTheDocument();
     expect(grid.queryByRole("cell", { name: /आशा पाटील|रवी शिंदे/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(grid.getByRole("button", { name: "Preview receipt 42" }));
     const dialog = within(await screen.findByRole("dialog", { name: /Receipt preview/ }));
-    const preview = within(dialog.getByRole("article", { name: "Member payment receipt" }));
+    const preview = within(await dialog.findByRole("article", { name: "Member payment receipt" }));
     expect(preview.getByText("आशा पाटील")).toBeInTheDocument();
     expect(preview.getByText("₹150.50")).toBeInTheDocument();
-    expect(preview.getAllByText("28 Feb 2027")).toHaveLength(2);
+    expect(preview.getByText("पासून / From").nextElementSibling).toHaveTextContent("01 Dec 2026");
+    expect(preview.getByText("पर्यंत / To").nextElementSibling).toHaveTextContent("28 Feb 2027");
+    const memberTable = within(preview.getByRole("table"));
+    expect(memberTable.queryByRole("columnheader", { name: /From|To$/ })).not.toBeInTheDocument();
+    expect(memberTable.getByRole("columnheader", { name: "पद / Post" })).toBeInTheDocument();
+    expect(within(memberTable.getByRole("row", { name: /आशा पाटील/ })).getByRole("cell", { name: "सचिव" })).toBeInTheDocument();
+    expect(within(memberTable.getByRole("row", { name: /रवी शिंदे/ })).getByRole("cell", { name: "लेखापाल" })).toBeInTheDocument();
     const sheet = document.querySelector(".receipt-print-sheet");
     expect(sheet).toHaveTextContent("आशा पाटील");
     expect(sheet).toHaveTextContent("रवी शिंदे");
     expect(sheet).toHaveTextContent("₹200.00");
     expect(sheet).toHaveTextContent("₹350.50");
+    expect(sheet).toHaveTextContent("सचिव");
+    expect(sheet).toHaveTextContent("लेखापाल");
+    expect(sheet).toHaveTextContent("28 Feb 2027");
     fireEvent.click(dialog.getByRole("button", { name: /Print receipt/ }));
     expect(print).toHaveBeenCalledTimes(1);
     fireEvent.click(dialog.getByRole("button", { name: "Close" }));

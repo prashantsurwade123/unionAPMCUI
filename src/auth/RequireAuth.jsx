@@ -4,7 +4,7 @@ import { useAuth } from "./AuthContext";
 import { Box, Button, Container, Typography } from "@mui/material";
 
 export default function RequireAuth({ children, allowedRole }) {
-  const { auth, isOperator, isAdmin } = useAuth();
+  const { auth, isOperator, isAdmin, isCommitteeAdmin } = useAuth();
   const location = useLocation();
 
   if (!auth) {
@@ -12,7 +12,8 @@ export default function RequireAuth({ children, allowedRole }) {
   }
 
   if ((allowedRole === "APMC_Operator" && !isOperator) ||
-      (allowedRole === "APMC_Admin" && !isAdmin)) {
+      (allowedRole === "APMC_Admin" && !isAdmin) ||
+      (allowedRole === "APMC_SPEC_Admin" && !isCommitteeAdmin)) {
     return (
       <Container sx={{ py: 8 }}>
         <Box sx={{ textAlign: "center" }}>

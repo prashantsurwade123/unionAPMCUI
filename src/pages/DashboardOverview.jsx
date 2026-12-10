@@ -4,9 +4,8 @@ import { Alert, Button, Skeleton } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import GroupsRounded from "@mui/icons-material/GroupsRounded";
-import StorefrontRounded from "@mui/icons-material/StorefrontRounded";
+import HowToRegRounded from "@mui/icons-material/HowToRegRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
-import BadgeRounded from "@mui/icons-material/BadgeRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import RefreshRounded from "@mui/icons-material/RefreshRounded";
 import { useAuth } from "../auth/AuthContext";
@@ -41,10 +40,11 @@ function CollectionsChart({ months }) {
       {[6, 12].map((n) => <button type="button" key={n} aria-pressed={range === n}
         onClick={() => setRange(n)}>{n} महिने</button>)}
     </div></div>
+    <p className="dash-subtitle">भरलेली वर्गणी संबंधित महिन्यांमध्ये विभागून दाखवली आहे.</p>
     {active && <div className="dash-chart-readout" aria-live="polite">
-      <strong>{rupees(active.amount)}</strong><span>{fullMonth.format(new Date(active.month))} · {numbers.format(active.receipts)} पावत्या</span>
+      <strong>{rupees(active.amount)}</strong><span>{fullMonth.format(new Date(active.month))} · {numbers.format(active.receipts)} {active.receipts === 1 ? "पावती" : "पावत्या"}</span>
     </div>}
-    {peak > 0 ? <div className="dash-chart" role="group" aria-label="पावती दिनांकानुसार मासिक संकलन">
+    {peak > 0 ? <div className="dash-chart" role="group" aria-label="वर्गणी कालावधीनुसार मासिक संकलन">
       {series.map((row) => {
         const label = fullMonth.format(new Date(row.month)) + " · " + rupees(row.amount);
         return <button type="button" key={row.month} aria-label={label} title={label} aria-pressed={row.month === active.month}
@@ -73,7 +73,8 @@ export default function DashboardOverview({ adminView, userName }) {
     setData(null);
     authenticatedJsonRequest("/api/v1/members/dashboard", { signal: controller.signal }, session)
       .then((result) => {
-        if (!result.totals || !Array.isArray(result.months) || !Array.isArray(result.committees) || !Array.isArray(result.receipts)) {
+        if (!Number.isInteger(result.totals?.employees) || !Number.isInteger(result.totals?.members)
+          || !Array.isArray(result.months) || !Array.isArray(result.committees) || !Array.isArray(result.receipts)) {
           throw new Error("Invalid dashboard response");
         }
         if (!controller.signal.aborted) setData(result);
@@ -101,23 +102,26 @@ export default function DashboardOverview({ adminView, userName }) {
           <Link to={adminView ? "/admin/payment-collection" : "/payment"}><AddRounded fontSize="small" /> वर्गणी नोंद करा</Link>
         </section>
         <div className="dash-metrics">
-          <Metric icon={GroupsRounded} tone="jade" label="नोंदणीकृत सभासद" value={numbers.format(data.totals.members)}
+          <Metric icon={GroupsRounded} tone="jade" label="एकूण कर्मचारी" value={numbers.format(data.totals.employees)}
             to={adminView ? "/admin/members" : "/operator/members"} />
-          <Metric icon={StorefrontRounded} tone="clay" label="बाजार समित्या" value={numbers.format(data.totals.committees)} />
+          <Metric icon={HowToRegRounded} tone="jade" label="एकूण सभासद (चालू महिना)" value={numbers.format(data.totals.members)} />
+          <Metric icon={GroupsRounded} tone="blue" label="सेवानिवृत्त कर्मचारी" value={numbers.format(data.totals.retired ?? 0)} />
+          <Metric icon={GroupsRounded} tone="purple" label="निवृत्ती स्थिती अज्ञात" value={numbers.format(data.totals.unknownRetirement ?? 0)}
+            to={adminView ? "/admin/retirement-review" : undefined} />
+          <Metric icon={PaymentsRounded} tone="jade" label="वर्गणीसाठी पात्र कर्मचारी" value={numbers.format(data.totals.collectionEligible ?? 0)} />
           <Metric icon={ReceiptLongRounded} tone="blue" label="जमा पावत्या" value={numbers.format(data.totals.receipts)} to={receiptPath} />
-          {adminView && data.operators != null
-            ? <Metric icon={BadgeRounded} tone="purple" label="नोंदणीकृत ऑपरेटर" value={numbers.format(data.operators)} to="/admin/users" />
-            : <Metric icon={PaymentsRounded} tone="purple" label="या महिन्यात जमा" value={rupees(data.months.at(-1)?.amount ?? "0")} />}
+          {!adminView && <Metric icon={PaymentsRounded} tone="purple" label="या महिन्यात जमा"
+            value={rupees(data.totals.receivedThisMonth ?? data.months.at(-1)?.amount ?? "0")} />}
         </div>
       </div>
       <div className="dash-insights">
         <CollectionsChart months={data.months} />
         <section className="dash-panel"><div className="dash-section-head"><h2>समितीनिहाय सभासद</h2></div>
-          <p className="dash-subtitle">सर्वाधिक सभासद असलेल्या पाच समित्या</p>
+          <p className="dash-subtitle">चालू महिन्यात सर्वाधिक सभासद असलेल्या पाच समित्या</p>
           {data.committees.length ? <ol className="dash-ranking">{data.committees.map((row) => (
             <li key={row.id}><div><span>{row.name}</span><strong>{numbers.format(row.members)}</strong></div>
               <div className="dash-rank-track"><span style={{ width: (row.members / data.committees[0].members * 100) + "%" }} /></div>
-            </li>))}</ol> : <p className="dash-empty">समितीनिहाय सभासद नोंदी उपलब्ध नाहीत.</p>}
+            </li>))}</ol> : <p className="dash-empty">चालू महिन्यासाठी समितीनिहाय सभासद नोंदी उपलब्ध नाहीत.</p>}
         </section>
       </div>
       <section className="dash-panel dash-receipts"><div className="dash-section-head"><h2>अलीकडील पावत्या</h2>

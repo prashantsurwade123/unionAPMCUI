@@ -22,6 +22,7 @@ const adminMenuGroups = [
   { label: "Operator", icon: BadgeRoundedIcon, children: [
     { label: "Operator registration (Create operator)", href: "/admin/operator-registration" },
     { label: "Operator register (Edit/Delete)", href: "/admin/users" },
+    { label: "भूमिका द्या / Assign Role", href: "/admin/committee-admins" },
   ] },
   { label: "Member", icon: Groups2RoundedIcon, children: [
     { label: "Member registration (Add Employee)", href: "/admin/member-registration" },
@@ -59,8 +60,17 @@ const operatorMenuGroups = [
   ] },
 ];
 
-function NavContent({ compact, onDashboard, onChildSelect, adminView, locationPath, expandedGroup, onToggleGroup, onExpandSidebar }) {
-  const menuGroups = adminView ? adminMenuGroups : operatorMenuGroups;
+const committeePaths = {
+  "/member-registration": "/committee/register",
+  "/operator/members": "/committee/members",
+  "/payment": "/committee/payment",
+  "/payment/receipts": "/committee/receipts",
+};
+const committeeMenuGroups = operatorMenuGroups.map((group) => ({
+  ...group, children: group.children.map((item) => ({ ...item, href: committeePaths[item.href] })),
+}));
+
+function NavContent({ compact, onDashboard, onChildSelect, adminView, menuGroups, locationPath, expandedGroup, onToggleGroup, onExpandSidebar }) {
     return <List disablePadding sx={{ px: compact ? 0.75 : 1.25, pt: 1 }}>
       {adminView && <ListItemButton onClick={onDashboard} selected={locationPath === "/admin/dashboard"} sx={{ minHeight: 46, borderRadius: 1.5, px: compact ? 1.35 : 1.5, "&.Mui-selected": { bgcolor: "#e6f2ed", color: "#135f50" } }}>
         <ListItemIcon sx={{ minWidth: compact ? 0 : 35, color: "#63706d", justifyContent: "center" }}><DashboardRoundedIcon fontSize="small" /></ListItemIcon>
@@ -112,6 +122,8 @@ export default function OperatorDashboard({ children, fullWidth = false }) {
   const location = useLocation();
   const locationPath = location.pathname;
   const adminView = locationPath.startsWith("/admin/");
+  const committeeView = locationPath.startsWith("/committee/");
+  const menuGroups = adminView ? adminMenuGroups : committeeView ? committeeMenuGroups : operatorMenuGroups;
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -122,7 +134,7 @@ export default function OperatorDashboard({ children, fullWidth = false }) {
   const accessToken = auth?.accessToken;
   const memberName = memberProfile?.username === username ? memberProfile?.displayName : null;
   const userName = memberName || auth?.displayName || username || "वापरकर्ता";
-  const roleLabel = adminView ? "अ‍ॅडमिन" : "ऑपरेटर";
+  const roleLabel = adminView ? "अ‍ॅडमिन" : committeeView ? "समिती अ‍ॅडमिन" : "ऑपरेटर";
   const drawerWidth = collapsed ? 76 : 254;
   const openAdminDashboard = () => {
     navigate("/admin/dashboard");
@@ -147,10 +159,9 @@ export default function OperatorDashboard({ children, fullWidth = false }) {
   }, [username, accessToken]);
 
   useEffect(() => {
-    const groups = adminView ? adminMenuGroups : operatorMenuGroups;
-    const currentGroup = groups.find((group) => group.children.some((child) => child.href === locationPath));
+    const currentGroup = menuGroups.find((group) => group.children.some((child) => child.href === locationPath));
     if (currentGroup) setExpandedGroup(currentGroup.label);
-  }, [adminView, locationPath]);
+  }, [menuGroups, locationPath]);
 
   const sidebar = <Box sx={{ height: "100%", display: "flex", flexDirection: "column", bgcolor: "#fbfdfc" }}>
     <Box sx={{ height: 68, px: collapsed ? 1 : 2, display: "flex", alignItems: "center", gap: 1.25, borderBottom: "1px solid #dbe6e1" }}>
@@ -158,7 +169,7 @@ export default function OperatorDashboard({ children, fullWidth = false }) {
       {!collapsed && <Box sx={{ minWidth: 0 }}><Typography noWrap sx={{ fontSize: 13, fontWeight: 800, color: "#183d36" }}>कृषी उत्पन्न बाजार समिती</Typography><Typography sx={{ fontSize: 10.5, color: "#6d7c77" }}>महाराष्ट्र शासन</Typography></Box>}
     </Box>
     <Box sx={{ px: collapsed ? 0 : 2.5, pt: 2.25, pb: 0.5 }}>{!collapsed && <Typography sx={{ color: "#84918d", fontSize: 10.5, fontWeight: 800, letterSpacing: 0.6 }}>मुख्य मेनू</Typography>}</Box>
-    <Box sx={{ overflowY: "auto", flex: 1 }}><NavContent compact={collapsed} onDashboard={openAdminDashboard} onChildSelect={() => setMobileOpen(false)} adminView={adminView} locationPath={locationPath} expandedGroup={expandedGroup} onToggleGroup={toggleGroup} onExpandSidebar={() => setCollapsed(false)} /></Box>
+    <Box sx={{ overflowY: "auto", flex: 1 }}><NavContent compact={collapsed} onDashboard={openAdminDashboard} onChildSelect={() => setMobileOpen(false)} adminView={adminView} menuGroups={menuGroups} locationPath={locationPath} expandedGroup={expandedGroup} onToggleGroup={toggleGroup} onExpandSidebar={() => setCollapsed(false)} /></Box>
     <Box sx={{ p: collapsed ? 1 : 1.5, borderTop: "1px solid #dbe6e1" }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, p: collapsed ? 0.5 : 1, borderRadius: 1.5, bgcolor: "#eef6f2" }}>
         <Avatar sx={{ width: 30, height: 30, bgcolor: "#d0e5dc", color: "#166a57", fontSize: 12, fontWeight: 800 }}>{userName.slice(0, 1).toUpperCase()}</Avatar>
@@ -181,7 +192,7 @@ export default function OperatorDashboard({ children, fullWidth = false }) {
           <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
             <MenuItem onClick={() => {
               setAnchor(null);
-              navigate(adminView ? "/admin/profile" : "/operator/profile");
+              navigate(adminView ? "/admin/profile" : committeeView ? "/committee/profile" : "/operator/profile");
             }}>माझे प्रोफाइल</MenuItem>
             <MenuItem onClick={logout}>लॉग आउट</MenuItem>
           </Menu>

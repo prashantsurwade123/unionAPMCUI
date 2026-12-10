@@ -4,6 +4,7 @@ import ApmcSelect from "../../components/ApmcSelect";
 import OperatorDashboard from "../OperatorDashboard";
 import { useAuth } from "../../auth/AuthContext";
 import { collectionRequest } from "../paymentCollectionsApi";
+import { retirementOption } from "../../components/RetirementStatus";
 
 export default function MemberPasswordPage() {
   const { auth, refreshAccessToken } = useAuth();
@@ -90,6 +91,7 @@ export default function MemberPasswordPage() {
               disabled={!apmcId || busy || Boolean(memberError)} loading={Boolean(apmcId) && members === null && !memberError}
               onChange={(_, option) => { setMember(option); clearPassword(); }}
               getOptionKey={(option) => option.memberId}
+              renderOption={retirementOption}
               getOptionLabel={(option) => [option.memberNameMarathi, option.memberNameEnglish].filter(Boolean).join(" / ")
                 || `Member ${option.memberId}`}
               isOptionEqualToValue={(option, choice) => option.memberId === choice.memberId}

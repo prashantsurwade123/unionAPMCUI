@@ -28,6 +28,7 @@
 
 .member-receipt-details dt { color: #44564e; font-size: 0.85em; }
 .member-receipt-details dd { margin: 0.2rem 0 0; font-weight: 600; }
+.member-receipt-mixed-periods { grid-column: 1 / -1; }
 
 .member-receipt-period {
   width: 100%;

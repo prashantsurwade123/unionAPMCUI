@@ -24,6 +24,8 @@ import PostFeesPage from "./pages/admin/PostFeesPage";
 import MembershipStatusReport from "./pages/admin/MembershipStatusReport";
 import OperatorRegistrationPage from "./pages/admin/OperatorRegistrationPage";
 import OperatorManagementPage from "./pages/admin/OperatorManagementPage";
+import CommitteeAdminAssignment from "./pages/admin/CommitteeAdminAssignment";
+import CommitteeWorkspace from "./pages/CommitteeWorkspace";
 import { adminPages } from "./pages/admin/adminPages";
 
 function HomePage() {
@@ -41,6 +43,7 @@ export default function App() {
   const location = useLocation();
   const isOperatorArea =
     location.pathname.startsWith("/operator") ||
+    location.pathname.startsWith("/committee/") ||
     location.pathname.startsWith("/admin/") ||
     location.pathname === "/member-registration" ||
     location.pathname === "/payment" || location.pathname === "/payment/receipts";
@@ -59,6 +62,12 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/admin/committee-admins" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard><CommitteeAdminAssignment /></OperatorDashboard></RequireAuth>} />
+          <Route path="/committee/register" element={<RequireAuth allowedRole="APMC_SPEC_Admin"><CommitteeWorkspace /></RequireAuth>} />
+          <Route path="/committee/members" element={<RequireAuth allowedRole="APMC_SPEC_Admin"><CommitteeWorkspace section="members" /></RequireAuth>} />
+          <Route path="/committee/payment" element={<RequireAuth allowedRole="APMC_SPEC_Admin"><CommitteeWorkspace section="payment" /></RequireAuth>} />
+          <Route path="/committee/receipts" element={<RequireAuth allowedRole="APMC_SPEC_Admin"><CommitteeWorkspace section="receipts" /></RequireAuth>} />
+          <Route path="/committee/profile" element={<RequireAuth allowedRole="APMC_SPEC_Admin"><MemberProfilePage /></RequireAuth>} />
           <Route path="/admin/dashboard" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard /></RequireAuth>} />
           <Route path="/admin/post-fees" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="Post-wise monthly fees"><PostFeesPage /></OperatorDashboard></RequireAuth>} />
           <Route path="/admin/profile" element={<RequireAuth allowedRole="APMC_Admin"><MemberProfilePage /></RequireAuth>} />
@@ -74,7 +83,9 @@ export default function App() {
           <Route path="/admin/membership-status" element={<RequireAuth allowedRole="APMC_Admin"><MembershipStatusReport /></RequireAuth>} />
           <Route path="/admin/post-wise-members" element={<RequireAuth allowedRole="APMC_Admin"><MembershipStatusReport key="post-wise-members" postWise /></RequireAuth>} />
           <Route path="/admin/members" element={<RequireAuth allowedRole="APMC_Admin"><MembershipStatusReport overview /></RequireAuth>} />
-          {adminPages.filter((page) => page.slug !== "membership-status").map((page) => <Route key={page.slug} path={"/admin/" + page.slug} element={<RequireAuth allowedRole="APMC_Admin"><AdminDataPage key={page.slug} page={page} /></RequireAuth>} />)}
+          <Route path="/admin/pending-payments" element={<RequireAuth allowedRole="APMC_Admin"><MembershipStatusReport key="pending-collections" pending /></RequireAuth>} />
+          <Route path="/admin/retirement-review" element={<RequireAuth allowedRole="APMC_Admin"><MembershipStatusReport key="retirement-review" retirementReview /></RequireAuth>} />
+          {adminPages.filter((page) => !["membership-status", "pending-payments"].includes(page.slug)).map((page) => <Route key={page.slug} path={"/admin/" + page.slug} element={<RequireAuth allowedRole="APMC_Admin"><AdminDataPage key={page.slug} page={page} /></RequireAuth>} />)}
           <Route path="/operator/dashboard" element={<RequireAuth allowedRole="APMC_Operator"><OperatorDashboard /></RequireAuth>} />
           <Route path="/operator/profile" element={<RequireAuth allowedRole="APMC_Operator"><MemberProfilePage /></RequireAuth>} />
           <Route path="/operator/members" element={<RequireAuth allowedRole="APMC_Operator"><MemberRegisterPage /></RequireAuth>} />

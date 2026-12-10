@@ -1,15 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogContentText, DialogTitle, MenuItem, Paper, Snackbar, Stack,
+  Alert, Box, Button, CircularProgress, MenuItem, Paper, Stack,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
-import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
-import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import dayjs from "dayjs";
-import OperatorDashboard from "../OperatorDashboard";
-import RegistrationForm from "../Registrationform";
+import MemberManagement from "../MemberManagement";
+import { authenticatedFetch, responseError } from "../memberRequests";
 import ApmcSelect from "../../components/ApmcSelect";
+import { RetirementFilter, RetirementStatus } from "../../components/RetirementStatus";
 import { useAuth } from "../../auth/AuthContext";
 
 const valueOf = (member, ...keys) => {
@@ -35,29 +33,7 @@ function membersFromResponse(data) {
   throw new Error("सभासदांची यादी योग्य स्वरूपात मिळाली नाही.");
 }
 
-async function authenticatedFetch(url, options, auth, refreshAccessToken) {
-  const send = (token) => fetch(url, {
-    ...options,
-    headers: {
-      ...(options?.headers || {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options?.body ? { "Content-Type": "application/json" } : {}),
-    },
-  });
-  let response = await send(auth?.accessToken);
-  if (response.status === 401 && !options?.signal?.aborted) {
-    const refreshedAuth = await refreshAccessToken();
-    response = await send(refreshedAuth.accessToken);
-  }
-  return response;
-}
-
-async function responseError(response, fallback) {
-  const body = await response.json().catch(() => ({}));
-  throw new Error(body.message || body.error || fallback);
-}
-
-export default function MembershipStatusReport({ overview = false, postWise = false }) {
+export default function MembershipStatusReport({ overview = false, postWise = false, pending = false, retirementReview = false }) {
   const { auth, refreshAccessToken } = useAuth();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,22 +41,19 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
   const [selectedApmcId, setSelectedApmcId] = useState("");
   const [selectedApmc, setSelectedApmc] = useState(null);
   const [postId, setPostId] = useState("");
+  const [retirementStatus, setRetirementStatus] = useState(retirementReview ? "UNKNOWN" : "");
+  const [month, setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date()));
   const [posts, setPosts] = useState([]);
   const [postsError, setPostsError] = useState(false);
   const [postsAttempt, setPostsAttempt] = useState(0);
   const [page, setPage] = useState(0);
   const [hasNext, setHasNext] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [deleting, setDeleting] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null);
-  const [deleteError, setDeleteError] = useState("");
   const [reload, setReload] = useState(0);
-  const title = postWise ? "पदनिहाय सभासद अहवाल" : overview ? "सभासद आढावा" : "सभासद सक्रियता अहवाल";
+  const title = retirementReview ? "निवृत्ती अहवाल / Retirement report" : pending ? "थकीत वर्गणी / Pending collections" : postWise ? "पदनिहाय सभासद अहवाल" : overview ? "सभासद आढावा" : "सभासद सक्रियता अहवाल";
   const columns = overview
-    ? ["सभासद क्रमांक", "नाव", "Edit", "हटवा"]
-    : postWise ? ["पद", "बाजार समिती", "सभासद क्रमांक", "नाव"]
-    : ["सभासद क्रमांक", "नाव", "बाजार समिती", "पद", "नियुक्ती दिनांक", "मोबाईल क्रमांक"];
+    ? ["सभासद क्रमांक", "नाव", "Retirement status", "पद", "Edit", "हटवा"]
+    : postWise ? ["पद", "बाजार समिती", "सभासद क्रमांक", "नाव", "Retirement status"]
+    : ["सभासद क्रमांक", "नाव", "Retirement status", "बाजार समिती", "पद", "नियुक्ती दिनांक", "मोबाईल क्रमांक"];
 
   useEffect(() => {
     if (!postWise) return undefined;
@@ -110,8 +83,10 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
       const params = new URLSearchParams({ page: String(page) });
       if (selectedApmcId !== "") params.set("apmcId", selectedApmcId);
       if (postWise && postId !== "") params.set("postId", postId);
+      if (retirementStatus) params.set("retirementStatus", retirementStatus);
+      if (pending) params.set("month", month);
       const url = overview ? `/api/v1/payment-collections/members?apmcId=${encodeURIComponent(selectedApmcId)}&orderByPost=true`
-        : `/api/v1/members/${postWise ? "post-wise-report" : "activity-report"}?${params}`;
+        : `/api/v1/members/${pending ? "pending-collections" : postWise ? "post-wise-report" : "activity-report"}?${params}`;
       const response = await authenticatedFetch(url, { signal }, auth, refreshAccessToken);
       if (!response.ok) await responseError(response, "सभासदांची माहिती आणता आली नाही.");
       const data = await response.json().catch(() => { throw new Error("सभासदांची संपूर्ण माहिती मिळाली नाही. पुन्हा प्रयत्न करा."); });
@@ -127,7 +102,7 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [auth, refreshAccessToken, overview, postWise, postId, selectedApmcId, page]);
+  }, [auth, refreshAccessToken, overview, postWise, pending, month, postId, selectedApmcId, page, retirementStatus]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -135,67 +110,8 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
     return () => controller.abort();
   }, [loadMembers, reload]);
 
-  const rows = members;
-  const openEditor = async (member) => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const response = await authenticatedFetch(`/api/v1/members/${encodeURIComponent(memberId(member))}`, {}, auth, refreshAccessToken);
-      if (!response.ok) await responseError(response, "सभासदाची सविस्तर माहिती आणता आली नाही.");
-      setEditing(await response.json());
-    } catch (error) {
-      setFeedback({ severity: "error", message: error.message });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const saveComplete = () => {
-    setEditing(null);
-    setFeedback({ severity: "success", message: "सभासदाची माहिती यशस्वीरीत्या अद्ययावत झाली." });
-    setReload((previous) => previous + 1);
-  };
-
-  const confirmDelete = async () => {
-    const id = memberId(deleting);
-    if (id === "") {
-      setFeedback({ severity: "error", message: "या सभासदाचा आयडी उपलब्ध नसल्यामुळे नोंद हटवता येत नाही." });
-      setDeleting(null);
-      return;
-    }
-    setBusy(true);
-    setDeleteError("");
-    try {
-      const response = await authenticatedFetch(`/api/v1/members/${encodeURIComponent(id)}`, { method: "DELETE" }, auth, refreshAccessToken);
-      if (!response.ok) await responseError(response, "सभासदाची नोंद हटवता आली नाही.");
-      setDeleting(null);
-      setFeedback({ severity: "success", message: "सभासदाची नोंद हटवली." });
-      setReload((previous) => previous + 1);
-    } catch (error) {
-      setDeleteError(error.message || "सभासदाची नोंद हटवता आली नाही.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (editing) {
-    return <OperatorDashboard activeSection={title} fullWidth>
-      <Stack spacing={2}>
-        <RegistrationForm
-          key={memberId(editing)}
-          embedded
-          memberToEdit={editing}
-          onUpdateSuccess={saveComplete}
-          onCancel={() => setEditing(null)}
-        />
-      </Stack>
-      <Snackbar open={Boolean(feedback)} autoHideDuration={5000} onClose={() => setFeedback(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-        {feedback && <Alert severity={feedback.severity} onClose={() => setFeedback(null)}>{feedback.message}</Alert>}
-      </Snackbar>
-    </OperatorDashboard>;
-  }
-
-  return <OperatorDashboard activeSection={title}>
-    <Stack spacing={3}>
+  return <MemberManagement title={title} onChanged={() => setReload((previous) => previous + 1)}>
+    {({ busy, actionCells }) => <Stack spacing={3}>
       <Box>
         <Typography component="h1" variant="h4">{title}</Typography>
       </Box>
@@ -214,6 +130,10 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
               </MenuItem>)}
             </TextField>
           )}
+          {!overview && <RetirementFilter value={retirementStatus} onChange={(status) => { setRetirementStatus(status); setPage(0); }} />}
+          {pending && <TextField size="small" label="Fee month" type="month" value={month} onChange={(event) => {
+            if (event.target.value) { setMonth(event.target.value); setPage(0); }
+          }} />}
           <ApmcSelect
             value={selectedApmcId}
             disabled={busy}
@@ -240,13 +160,13 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
           <Box sx={{ px: 2.5, pb: 2.5 }}><Alert severity="info">सभासद पाहण्यासाठी बाजार समिती निवडा.</Alert></Box>
         ) : <TableContainer tabIndex={0} role="region" aria-label={title} sx={{ overflowX: "auto" }}>
           <Table sx={{ minWidth: 700 }}>
-            <caption style={{ textAlign: "left", padding: 16 }}>दिसणारे सभासद: {rows.length}</caption>
+            <caption style={{ textAlign: "left", padding: 16 }}>दिसणारे सभासद: {members.length}</caption>
             <TableHead><TableRow>
               {columns.map((heading) => <TableCell key={heading} scope="col">{heading}</TableCell>)}
             </TableRow></TableHead>
             <TableBody>
               {loading ? <TableRow><TableCell colSpan={columns.length} sx={{ textAlign: "center", py: 5 }}><CircularProgress size={24} aria-label="सभासद माहिती लोड होत आहे" /></TableCell></TableRow> :
-                rows.map((member, index) => {
+                members.map((member, index) => {
                   const id = memberId(member);
                   return <TableRow key={id || `${memberName(member)}-${index}`} hover>
                     {postWise && <>
@@ -255,12 +175,11 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
                     </>}
                     <TableCell>{id || "—"}</TableCell>
                     <TableCell>{memberName(member)}</TableCell>
+                    <TableCell><RetirementStatus member={member} />{member.retirementIssue &&
+                      <Typography variant="caption" display="block">{member.retirementIssue}</Typography>}</TableCell>
                     {overview ? <>
-                      <TableCell><Button size="small" startIcon={<EditRoundedIcon />} onClick={() => openEditor(member)} disabled={!id || busy}>Edit</Button></TableCell>
-                      <TableCell><Button size="small" color="error" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => {
-                        setDeleteError("");
-                        setDeleting(member);
-                      }} disabled={!id || busy}>हटवा</Button></TableCell>
+                      <TableCell>{valueOf(member, "postName", "role") || "—"}</TableCell>
+                      {actionCells(id, memberName(member), member.retirementStatus)}
                     </> : !postWise && <>
                       <TableCell>{selectedApmc?.name || apmcName(member)}</TableCell>
                       <TableCell>{valueOf(member, "role") || "—"}</TableCell>
@@ -269,7 +188,7 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
                     </>}
                   </TableRow>;
                 })}
-              {!loading && !loadError && rows.length === 0 && <TableRow><TableCell colSpan={columns.length} sx={{ textAlign: "center", py: 5 }}>सभासद नोंदी सापडल्या नाहीत.</TableCell></TableRow>}
+              {!loading && !loadError && members.length === 0 && <TableRow><TableCell colSpan={columns.length} sx={{ textAlign: "center", py: 5 }}>सभासद नोंदी सापडल्या नाहीत.</TableCell></TableRow>}
             </TableBody>
           </Table>
         </TableContainer>}
@@ -279,20 +198,6 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
           <Button disabled={loading || !hasNext} onClick={() => setPage(page + 1)}>पुढील</Button>
         </Stack>}
       </Paper>
-    </Stack>
-    <Dialog open={Boolean(deleting)} onClose={() => !busy && setDeleting(null)} aria-labelledby="delete-member-title">
-      <DialogTitle id="delete-member-title">सभासदाची नोंद हटवायची?</DialogTitle>
-      <DialogContent>
-        <DialogContentText>{memberName(deleting || {})} यांची नोंद कायमची हटवली जाईल. ही कृती पूर्ववत करता येणार नाही.</DialogContentText>
-        {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => setDeleting(null)} disabled={busy}>रद्द करा</Button>
-        <Button color="error" variant="contained" onClick={confirmDelete} disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null}>हटवा</Button>
-      </DialogActions>
-    </Dialog>
-    <Snackbar open={Boolean(feedback)} autoHideDuration={5000} onClose={() => setFeedback(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-      {feedback && <Alert severity={feedback.severity} onClose={() => setFeedback(null)}>{feedback.message}</Alert>}
-    </Snackbar>
-  </OperatorDashboard>;
+    </Stack>}
+  </MemberManagement>;
 }

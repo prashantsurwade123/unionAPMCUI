@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const memberRegistration = require("./memberRegistration");
 
-async function register({ preflightError, saveError } = {}) {
+async function register({ preflightError, saveError, committee = false } = {}) {
   const requests = [];
   const created = [];
   const deleted = [];
@@ -11,7 +11,7 @@ async function register({ preflightError, saveError } = {}) {
       requests.push({ url, data, options });
       if (url.endsWith("/registration-check") && preflightError) throw preflightError;
       if (url.endsWith("/register") && saveError) throw saveError;
-      return { status: 201, data: { memberId: 42 } };
+      return { status: 201, headers: { "x-committee-registration": String(committee) }, data: { memberId: 42 } };
     } },
     createKeycloakUser: async (details) => {
       created.push(details);
@@ -48,6 +48,12 @@ test("does not provision a login if member validation fails", async () => {
   const result = await register({ preflightError: { response: { status: 409, data: { message: "Username already exists" } } } });
   assert.equal(result.res.statusCode, 409);
   assert.equal(result.created.length, 0);
+});
+
+test("employees registered by a committee admin receive an ordinary login", async () => {
+  const result = await register({ committee: true });
+  assert.equal(result.res.statusCode, 201);
+  assert.equal(result.created[0].grantOperator, false);
 });
 
 test("cleans up a rejected save but preserves the account when commit status is unknown", async () => {

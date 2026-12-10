@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { RetirementStatus } from "../components/RetirementStatus";
 import { Alert, Avatar, Box, Button, CircularProgress, Paper, Stack, Typography } from "@mui/material";
 import { useAuth } from "../auth/AuthContext";
 import OperatorDashboard from "./OperatorDashboard";
@@ -82,6 +83,8 @@ export default function MemberProfilePage() {
                     <Typography component="dd" sx={{ m: 0, fontWeight: 600 }}>{value?.trim() || "—"}</Typography>
                   </Box>
                 ))}
+                <Box><Typography component="dt" color="text.secondary">Retirement status</Typography>
+                  <Typography component="dd" sx={{ m: 0 }}><RetirementStatus member={profile} /></Typography></Box>
               </Box>
             ) : <Alert severity="info">या लॉगिनशी सभासद नोंद जोडलेली नाही. / This login has no linked member record.</Alert>}
           </Paper>

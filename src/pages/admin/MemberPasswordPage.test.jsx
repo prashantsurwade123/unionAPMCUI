@@ -24,7 +24,7 @@ async function fill(confirm = "new-password-value") {
   expect(member).toBeDisabled();
   fireEvent.change(screen.getByRole("combobox", { name: "APMC" }), { target: { value: "101" } });
   fireEvent.change(member, { target: { value: "Member One" } });
-  fireEvent.click(await screen.findByRole("option", { name: "Member One" }));
+  fireEvent.click(await screen.findByRole("option", { name: /Member One.*Unknown/ }));
   fireEvent.change(result.container.querySelector('[name="newPassword"]'), { target: { value: "new-password-value" } });
   fireEvent.change(result.container.querySelector('[name="confirmPassword"]'), { target: { value: confirm } });
   fireEvent.submit(result.container.querySelector("form"));

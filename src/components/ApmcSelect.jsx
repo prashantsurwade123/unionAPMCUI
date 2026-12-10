@@ -2,6 +2,15 @@ import React, { useEffect, useRef, useState } from "react";
 import { Autocomplete, Box, Button, TextField } from "@mui/material";
 import { useAuth } from "../auth/AuthContext";
 
+const apmcCollator = new Intl.Collator("en-IN", { sensitivity: "base", numeric: true });
+const startsWithLatin = /^\p{Script=Latin}/u;
+
+function committeeSortName({ name, id, districtName }) {
+  if (startsWithLatin.test(name)) return name;
+  const identifier = String(id).trim();
+  return startsWithLatin.test(identifier) ? identifier : name || districtName;
+}
+
 export function normalizeApmcs(payload) {
   const rows = Array.isArray(payload) ? payload : payload?.content || payload?.data;
   if (!Array.isArray(rows)) throw new Error("Unexpected APMC response");
@@ -9,14 +18,18 @@ export function normalizeApmcs(payload) {
     const id = row.apmc_id ?? row.apmcId;
     const district = row.dist_name_mr ?? row.distNameMr;
     if (id === undefined || id === null || String(id) === "" || typeof district !== "string" || !district.trim()) throw new Error("Incomplete APMC record");
-    const englishName = row.apmc_name ?? row.apmcName;
+    const rawName = row.apmc_name ?? row.apmcName;
+    const name = typeof rawName === "string" ? rawName.trim() : "";
     return {
       id,
-      label: `${typeof englishName === "string" && englishName.trim() ? `${englishName.trim()} (${district.trim()})` : district.trim()} - ${id}`,
-      name: typeof englishName === "string" ? englishName.trim() : "",
+      label: `${name ? `${name} (${district.trim()})` : district.trim()} - ${id}`,
+      name,
       districtName: district.trim(),
     };
-  });
+  }).sort((a, b) =>
+    apmcCollator.compare(committeeSortName(a), committeeSortName(b))
+    || apmcCollator.compare(a.districtName, b.districtName)
+    || apmcCollator.compare(a.id, b.id));
 }
 
 export default function ApmcSelect({ value, onChange, disabled = false, compact = false }) {

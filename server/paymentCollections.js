@@ -34,7 +34,7 @@ module.exports = function paymentCollections({ http, baseUrl = "http://localhost
     return res.status(502).json({ message });
   };
 
-  router.get("/members", forward("/members", ["apmcId", "orderByPost"]));
+  router.get("/members", forward("/members", ["apmcId", "orderByPost", "eligibleOnly"]));
   router.get("/post-fees", forward("/post-fees"));
   router.put("/post-fees", forward("/post-fees"));
   router.get("/receipts", forward("/receipts", ["receiptId", "memberId", "grouped"]));

@@ -45,6 +45,7 @@
 .union-dashboard a { text-decoration: none; }
 .dash-collection a, .dash-section-head a { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 650; }
 .dash-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dash-metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .dash-metric, .dash-panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; }
 .dash-metric { display: flex; gap: 12px; align-items: center; padding: clamp(12px, 1.6vw, 24px); color: var(--ink); }
 a.dash-metric:hover { border-color: #93b7a5; background: #fcfefb; }
@@ -53,7 +54,6 @@ a.dash-metric:hover { border-color: #93b7a5; background: #fcfefb; }
 .dash-metric-text strong { font-size: clamp(20px, 2vw, 29px); line-height: 1.2; overflow-wrap: anywhere; }
 .dash-icon { flex: 0 0 39px; height: 39px; display: grid; place-items: center; border-radius: 12px; }
 .dash-icon.jade { color: #276945; background: #e5f1e5; }
-.dash-icon.clay { color: #8c5924; background: #faf0df; }
 .dash-icon.blue { color: #315c8b; background: #e8eff8; }
 .dash-icon.purple { color: #715783; background: #f1eaf5; }
 .dash-insights { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; }

@@ -26,7 +26,7 @@ test("selects an APMC member and displays the confirmed login change", async () 
     expect(member).toBeDisabled();
     fireEvent.change(screen.getByRole("combobox", { name: "APMC" }), { target: { value: "101" } });
     fireEvent.change(member, { target: { value: "Asha" } });
-    fireEvent.click(await screen.findByRole("option", { name: "Asha Patil" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Asha Patil.*Unknown/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Disable login" }));
     expect(await screen.findByRole("button", { name: "Enable login" })).toBeInTheDocument();
     expect(screen.getByText("Login disabled in Keycloak.")).toBeInTheDocument();

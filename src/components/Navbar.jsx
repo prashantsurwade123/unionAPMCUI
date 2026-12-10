@@ -45,7 +45,7 @@ export default function Navbar() {
   const [anchorEl, setAnchorEl] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
-  const { auth, isOperator, isAdmin, logout } = useAuth();
+  const { auth, isOperator, isAdmin, isCommitteeAdmin, logout } = useAuth();
   const navigate = useNavigate();
 
   const roleLabel = auth?.roles?.includes("APMC_Admin")
@@ -63,6 +63,7 @@ export default function Navbar() {
 
   const navLinks = useMemo(() => {
     const links = [...baseNavLinks];
+    if (isCommitteeAdmin) links.push({ label: "सदस्य नोंदणी", href: "/committee/register" }, { label: "वर्गणी नोंद", href: "/committee/payment" });
     if (auth && (isAdmin || isOperator)) {
       links.push({ label: "डॅशबोर्ड", href: isAdmin ? "/admin/dashboard" : "/operator/dashboard" });
     }
@@ -71,7 +72,7 @@ export default function Navbar() {
       links.push({ label: "Payments", href: "/payment" });
     }
     return links;
-  }, [auth, isOperator, isAdmin]);
+  }, [auth, isOperator, isAdmin, isCommitteeAdmin]);
 
   // Keep anchor scrolling below the entire responsive header, including the brand.
   useLayoutEffect(() => {

@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import MembershipStatusReport from "./MembershipStatusReport";
+import MemberRegisterPage from "../MemberRegisterPage";
 import { useAuth } from "../../auth/AuthContext";
 
 jest.mock("../../auth/AuthContext", () => ({ useAuth: jest.fn() }));
@@ -41,6 +42,26 @@ async function selectPune() {
   fireEvent.click(await screen.findByRole("option", { name: "Pune Market Committee (पुणे) - 42" }));
 }
 
+test("shows retirement dates and filters the report before pagination", async () => {
+  const sample = [
+    { memberId: "1", name: "Asha", dor: "2025-01-31", retirementStatus: "RETIRED" },
+    { memberId: "2", name: "Ravi", dor: "2040-05-31", retirementStatus: "NOT_RETIRED" },
+    { memberId: "3", name: "Devi", dor: null, retirementStatus: "UNKNOWN" },
+  ];
+  global.fetch.mockImplementation(async (url) => url === "/api/apmcs" ? response(apmcs) :
+    response({ rows: url.includes("retirementStatus=UNKNOWN") ? sample.slice(2) : sample, hasNext: false }));
+  render(<MembershipStatusReport />);
+  expect(await screen.findByText("31-Jan-2025")).toBeInTheDocument();
+  expect(screen.getByText("Retired")).toBeInTheDocument();
+  expect(screen.getByText("Not Retired")).toBeInTheDocument();
+  expect(screen.getByText("Unknown")).toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Retirement status" }));
+  fireEvent.click(screen.getByRole("option", { name: "Unknown" }));
+  await waitFor(() => expect(screen.queryByText("Asha")).not.toBeInTheDocument());
+  expect(await screen.findByText("Devi")).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledWith("/api/v1/members/activity-report?page=0&retirementStatus=UNKNOWN", expect.anything());
+});
+
 test("lists members across all committees and lets both post and committee narrow the report", async () => {
   global.fetch.mockImplementation(async (url) => {
     if (url === "/api/apmcs") return response(apmcs);
@@ -52,7 +73,7 @@ test("lists members across all committees and lets both post and committee narro
   expect(await screen.findByText("Ravi Shah")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "पदनिहाय सभासद अहवाल" })).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map((heading) => heading.textContent))
-    .toEqual(["पद", "बाजार समिती", "सभासद क्रमांक", "नाव"]);
+    .toEqual(["पद", "बाजार समिती", "सभासद क्रमांक", "नाव", "Retirement status"]);
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "पद" }));
   fireEvent.click(await screen.findByRole("option", { name: "लिपिक" }));
   expect(await screen.findByText("Asha Patil")).toBeInTheDocument();
@@ -120,6 +141,7 @@ test("changes report pages and starts a new APMC filter on page one", async () =
 
 test("opens full member details in the overview and refreshes its grid after save", async () => {
   render(<MembershipStatusReport overview />);
+  expect(screen.queryByRole("combobox", { name: "Retirement status" })).not.toBeInTheDocument();
   await selectPune();
   const row = await screen.findByText("Asha Patil");
   fireEvent.click(within(row.closest("tr")).getByRole("button", { name: "Edit" }));
@@ -154,12 +176,41 @@ test("deletes the selected member after confirmation and refreshes the list", as
   expect(screen.queryByText("Asha Patil")).not.toBeInTheDocument();
 });
 
+test("operator can edit and confirm deletion from the member register", async () => {
+  useAuth.mockReturnValue({ auth: { accessToken: "operator-token", roles: ["APMC_Operator"] } });
+  const member = { memberId: "7", memberNameEnglish: "Asha Patil", apmcId: "42" };
+  let deleted = false;
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === "/api/apmcs") return response(apmcs);
+    if (url === "/api/v1/payment-collections/members") return response(deleted ? [] : [member]);
+    if (url !== "/api/v1/members/7") throw new Error("Unexpected request");
+    if (options.method === "DELETE") {
+      deleted = true;
+      return response(null, 204);
+    }
+    return response(member);
+  });
+  render(<MemberRegisterPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  expect(await screen.findByRole("heading", { name: "Editing Asha Patil" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save member" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/Asha Patil/)).toBeInTheDocument();
+  expect(deleted).toBe(false);
+  fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("No members found.")).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledWith("/api/v1/members/7", expect.objectContaining({
+    method: "DELETE", headers: { Authorization: "Bearer operator-token" },
+  }));
+});
+
 test("the overview lists only the selected APMC and loads the complete member before editing", async () => {
   global.fetch.mockImplementation((url) => {
     if (url === "/api/apmcs") return Promise.resolve(response(apmcs));
     if (url === "/api/v1/members/7") return Promise.resolve(response(members[0]));
     if (url === "/api/v1/payment-collections/members?apmcId=42&orderByPost=true") {
-      return Promise.resolve(response([{ memberId: "7", memberNameEnglish: "Asha Patil", apmcId: "42" }]));
+      return Promise.resolve(response([{ memberId: "7", memberNameEnglish: "Asha Patil", apmcId: "42", postName: "लिपिक" }]));
     }
     throw new Error("Unexpected request: " + url);
   });
@@ -172,6 +223,8 @@ test("the overview lists only the selected APMC and loads the complete member be
   fireEvent.click(await screen.findByRole("option", { name: "Pune Market Committee (पुणे) - 42" }));
   const row = (await screen.findByText("Asha Patil")).closest("tr");
   expect(within(row).getByRole("cell", { name: "7" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "पद" })).toBeInTheDocument();
+  expect(within(row).getByRole("cell", { name: "लिपिक" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "सभासद क्रमांक" })).toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "बाजार समिती" })).not.toBeInTheDocument();
   expect(screen.queryByText("Ravi Shah")).not.toBeInTheDocument();

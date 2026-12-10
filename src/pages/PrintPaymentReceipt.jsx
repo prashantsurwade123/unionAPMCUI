@@ -10,14 +10,25 @@ import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import dayjs from "dayjs";
 import { useAuth } from "../auth/AuthContext";
 import ApmcSelect from "../components/ApmcSelect";
+import { RetirementStatus, retirementOption } from "../components/RetirementStatus";
 import { collectionRequest, formatPaymentAmount } from "./paymentCollectionsApi";
 import "./PrintPaymentReceipt.css";
 
-const formatDate = (date) => dayjs(date).format("DD MMM YYYY");
+const formatDate = (date) => date && dayjs(date).isValid() ? dayjs(date).format("DD MMM YYYY") : "—";
 const memberName = (row) => row.memberNameMarathi || row.memberNameEnglish || "—";
 const memberOptionName = (row) => [row.memberNameMarathi, row.memberNameEnglish].filter(Boolean).join(" / ")
   || `Member ${row.memberId}`;
 const modeLabel = { Cash: "रोख / Cash", Cheque: "धनादेश / Cheque", Online: "ऑनलाइन / Online" };
+
+function paymentDuration({ fromDate, toDate }) {
+  if (!fromDate || !toDate) return "—";
+  const from = dayjs(fromDate);
+  const to = dayjs(toDate);
+  if (!from.isValid() || !to.isValid() || to.isBefore(from, "day")) return "—";
+  const months = to.startOf("month").diff(from.startOf("month"), "month") + 1;
+  const period = months === 1 ? from.format("MMM YYYY") : `${from.format("MMM YYYY")} – ${to.format("MMM YYYY")}`;
+  return `${period} (${months} ${months === 1 ? "महिना" : "महिने"})`;
+}
 
 function receiptTotal(payments) {
   const total = payments.reduce((sum, { amount }) => {
@@ -28,6 +39,8 @@ function receiptTotal(payments) {
 }
 
 function ReceiptDocument({ receipt, register }) {
+  const sharedPeriod = receipt.payments.every(({ fromDate, toDate }) =>
+    fromDate === receipt.fromDate && toDate === receipt.toDate);
   const details = [
     ["पावती क्रमांक / Receipt no.", receipt.receiptId],
     ["पावती दिनांक / Receipt date", formatDate(receipt.receiptDate)],
@@ -35,6 +48,8 @@ function ReceiptDocument({ receipt, register }) {
     ["देयक पद्धत / Payment mode", modeLabel[receipt.modeName] || receipt.modeName],
     ["व्यवहार संदर्भ / Reference", receipt.modeNo],
     ["व्यवहार दिनांक / Mode date", receipt.modeDate && formatDate(receipt.modeDate)],
+    ["पासून / From", sharedPeriod && formatDate(receipt.fromDate)],
+    ["पर्यंत / To", sharedPeriod && formatDate(receipt.toDate)],
   ];
   return (
     <article className="member-receipt-document" aria-label="Member payment receipt">
@@ -47,28 +62,100 @@ function ReceiptDocument({ receipt, register }) {
         {details.filter(([, value]) => value).map(([label, value]) => (
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
+        {!sharedPeriod && <div className="member-receipt-mixed-periods">
+          <dt>सभासदनिहाय कालावधी / From – To by member</dt>
+          {receipt.payments.map((payment) => (
+            <dd key={payment.paymentId}>{memberName(payment)} (#{payment.memberId}) · {formatDate(payment.fromDate)} – {formatDate(payment.toDate)}</dd>
+          ))}
+        </div>}
       </dl>
       <table className="member-receipt-period">
         <thead><tr>
           <th>सभासद क्रमांक / Member ID</th><th>सभासदाचे नाव / Member name</th>
-          <th>बाजार समिती / APMC</th><th>पासून / From</th><th>पर्यंत / To</th><th>जमा रक्कम / Amount paid</th>
+          <th>पद / Post</th><th>बाजार समिती / APMC</th><th>जमा रक्कम / Amount paid</th>
         </tr></thead>
         <tbody>{receipt.payments.map((payment) => (
           <tr key={payment.paymentId}>
-            <td>{payment.memberId}</td><td>{memberName(payment)}</td>
+            <td>{payment.memberId}</td><td>{memberName(payment)}<div aria-label="Current retirement status"><RetirementStatus member={payment} /></div></td>
+            <td>{payment.postName?.trim() || "पद नोंदलेले नाही"}</td>
             <td>{payment.apmcName?.trim() || payment.apmcId || "—"}</td>
-            <td>{formatDate(payment.fromDate)}</td><td>{formatDate(payment.toDate)}</td>
             <td>{formatPaymentAmount(payment.amount)}</td>
           </tr>
         ))}</tbody>
-        <tfoot><tr><th colSpan={5} scope="row">एकूण / Total</th><td>{receiptTotal(receipt.payments)}</td></tr></tfoot>
+        <tfoot><tr><th colSpan={4} scope="row">एकूण / Total</th><td>{receiptTotal(receipt.payments)}</td></tr></tfoot>
       </table>
       <footer>सभासद प्रत / Member copy</footer>
     </article>
   );
 }
 
-export default function PrintPaymentReceipt({ register = false }) {
+function ReceiptPreview({ row, register, session, onClose }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const { receiptId, paymentId } = row;
+  useEffect(() => {
+    const controller = new AbortController();
+    collectionRequest(`/receipts?receiptId=${encodeURIComponent(receiptId)}`, { signal: controller.signal }, session)
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error("The receipt details could not be read.");
+        const payments = data.filter((payment) =>
+          payment.receiptId === receiptId && (!register || payment.paymentId === paymentId));
+        if (!payments.length) throw new Error("The selected receipt could not be found.");
+        if (!controller.signal.aborted) setResult({ receipt: { ...payments[0], payments } });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ error: error.message });
+      });
+    return () => controller.abort();
+  }, [receiptId, paymentId, register, session, attempt]);
+
+  const retry = () => {
+    setResult(null);
+    setAttempt((previous) => previous + 1);
+  };
+  const receipt = result?.receipt;
+  return <>
+    <Dialog
+      open
+      onClose={onClose}
+      aria-labelledby="receipt-preview-title"
+      fullWidth
+      maxWidth="md"
+      slotProps={{
+        backdrop: { sx: { bgcolor: "rgba(12, 30, 26, 0.52)", backdropFilter: "blur(6px)" } },
+        paper: { sx: {
+          bgcolor: "#fff",
+          backgroundImage: "none",
+          color: "#182924",
+          border: "1px solid #dce7e2",
+          borderRadius: 3,
+        } },
+      }}
+    >
+      <DialogTitle id="receipt-preview-title">पावती पूर्वावलोकन / Receipt preview</DialogTitle>
+      <DialogContent dividers sx={{
+        px: { xs: 1, sm: 3 },
+        "& .member-receipt-document": { maxWidth: "none", border: 0, p: { xs: 1, sm: 2 } },
+      }}>
+        {!result && <CircularProgress size={26} aria-label="Loading receipt details" />}
+        {result?.error && <Alert severity="error" action={<Button color="inherit" onClick={retry}>Retry</Button>}>
+          {result.error}
+        </Alert>}
+        {receipt && <ReceiptDocument receipt={receipt} register={register} />}
+      </DialogContent>
+      <DialogActions sx={{ px: 3, py: 2 }}>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" color="secondary" startIcon={<PrintRoundedIcon />}
+          disabled={!receipt} onClick={() => window.print()}>पावती प्रिंट / Print receipt</Button>
+      </DialogActions>
+    </Dialog>
+    {receipt && createPortal(<div className="receipt-print-sheet">
+      <ReceiptDocument receipt={receipt} register={register} />
+    </div>, document.body)}
+  </>;
+}
+
+export default function PrintPaymentReceipt({ register = false, committee }) {
   const { auth, refreshAccessToken } = useAuth();
   const session = useRef({ auth, refreshAccessToken });
   session.current = { auth, refreshAccessToken };
@@ -80,7 +167,8 @@ export default function PrintPaymentReceipt({ register = false }) {
   const toMonth = register ? "" : params.get("toMonth") || "";
   const hasFilters = Boolean(query || fromMonth || toMonth);
   const [searchType, setSearchType] = useState(() => params.has("memberId") ? "member" : "receiptId");
-  const [apmcId, setApmcId] = useState("");
+  const [selectedApmcId, setApmcId] = useState("");
+  const apmcId = committee?.apmcId || selectedApmcId;
   const [member, setMember] = useState(null);
   const [memberList, setMemberList] = useState(null);
   const [memberAttempt, setMemberAttempt] = useState(0);
@@ -210,7 +298,7 @@ export default function PrintPaymentReceipt({ register = false }) {
           {searchType === "member" ? (
             <>
               <Box sx={{ width: { xs: "100%", sm: 260 } }}>
-                <ApmcSelect value={apmcId} onChange={changeApmc} />
+                {committee ? <Typography>{committee.name}</Typography> : <ApmcSelect value={apmcId} onChange={changeApmc} />}
               </Box>
               <Autocomplete
                 size="small" sx={{ width: { xs: "100%", sm: 280 } }}
@@ -218,6 +306,7 @@ export default function PrintPaymentReceipt({ register = false }) {
                 onChange={(_, option) => setMember(option)} loading={loadingMembers}
                 disabled={!apmcId || Boolean(activeMemberList?.error)}
                 getOptionKey={(option) => option.memberId} getOptionLabel={memberOptionName}
+                renderOption={retirementOption}
                 isOptionEqualToValue={(option, value) => option.memberId === value.memberId}
                 noOptionsText="No members found for this APMC"
                 renderInput={(input) => <TextField {...input} label="सभासदाचे नाव / Member name"
@@ -250,6 +339,7 @@ export default function PrintPaymentReceipt({ register = false }) {
                 <TableCell>Receipt no.</TableCell><TableCell>Receipt date</TableCell>
                 {register && <TableCell>Member</TableCell>}
                 <TableCell>APMC Name</TableCell>
+                {!register && <TableCell>कालावधी / Duration</TableCell>}
                 {register && <><TableCell>Payment period</TableCell><TableCell>Payment mode</TableCell></>}
                 <TableCell align="right">Amount paid</TableCell><TableCell>Receipt preview</TableCell>
               </TableRow></TableHead>
@@ -258,8 +348,11 @@ export default function PrintPaymentReceipt({ register = false }) {
                   <TableRow key={row.id} selected={receipt?.id === row.id}>
                     <TableCell>{row.receiptId}</TableCell>
                     <TableCell>{formatDate(row.receiptDate)}</TableCell>
-                    {register && <TableCell>{memberName(row)}</TableCell>}
+                    {register && <TableCell>{memberName(row)}<div><RetirementStatus member={row} /></div></TableCell>}
                     <TableCell>{[...new Set(row.payments.map((payment) => payment.apmcName?.trim()).filter(Boolean))].join(", ") || "—"}</TableCell>
+                    {!register && <TableCell>
+                      {[...new Set(row.payments.map(paymentDuration))].map((period) => <div key={period}>{period}</div>)}
+                    </TableCell>}
                     {register && <>
                       <TableCell>{formatDate(row.fromDate)} – {formatDate(row.toDate)}</TableCell>
                       <TableCell>{modeLabel[row.modeName] || row.modeName}</TableCell>
@@ -280,39 +373,8 @@ export default function PrintPaymentReceipt({ register = false }) {
             <Button disabled={!currentResult?.hasNext} onClick={() => changePage(page + 1)}>Next</Button>
           </Stack>
         )}
-        <Dialog
-          open={Boolean(receipt)}
-          onClose={() => setSelected(null)}
-          aria-labelledby="receipt-preview-title"
-          fullWidth
-          maxWidth="md"
-          slotProps={{
-            backdrop: { sx: { bgcolor: "rgba(12, 30, 26, 0.52)", backdropFilter: "blur(6px)" } },
-            paper: { sx: {
-              bgcolor: "#fff",
-              backgroundImage: "none",
-              color: "#182924",
-              border: "1px solid #dce7e2",
-              borderRadius: 3,
-            } },
-          }}
-        >
-          <DialogTitle id="receipt-preview-title">पावती पूर्वावलोकन / Receipt preview</DialogTitle>
-          <DialogContent dividers sx={{
-            px: { xs: 1, sm: 3 },
-            "& .member-receipt-document": { maxWidth: "none", border: 0, p: { xs: 1, sm: 2 } },
-          }}>
-            {receipt && <ReceiptDocument receipt={receipt} register={register} />}
-          </DialogContent>
-          <DialogActions sx={{ px: 3, py: 2 }}>
-            <Button onClick={() => setSelected(null)}>Close</Button>
-            <Button variant="contained" color="secondary" startIcon={<PrintRoundedIcon />}
-              onClick={() => window.print()}>पावती प्रिंट / Print receipt</Button>
-          </DialogActions>
-        </Dialog>
-        {receipt && createPortal(<div className="receipt-print-sheet">
-          <ReceiptDocument receipt={receipt} register={register} />
-        </div>, document.body)}
+        {receipt && <ReceiptPreview key={receipt.id} row={receipt} register={register}
+          session={session} onClose={() => setSelected(null)} />}
       </Stack>
     </Paper>
   );

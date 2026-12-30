@@ -32,7 +32,7 @@ export default function CommitteeWorkspace({ section = "register" }) {
   } else if (committee) {
     switch (section) {
       case "payment":
-        content = <Payment key={committee.apmcId} committee={committee} receiptPath="/committee/receipts" />;
+        content = <Payment key={committee.apmcId} committee={committee} />;
         break;
       case "receipts":
         content = <PrintPaymentReceipt key={committee.apmcId} committee={committee} />;

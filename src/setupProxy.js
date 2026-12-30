@@ -10,10 +10,10 @@ module.exports = function configureProxy(app) {
   }
 
   app.use(
-    "/realms",
-    createProxyMiddleware({
-      target: "http://localhost:8080",
-      changeOrigin: true,
-    }),
-  );
+  "/realms",
+  createProxyMiddleware({
+    target: process.env.KEYCLOAK_BASE_URL || "http://localhost:8080",
+    changeOrigin: true,
+  }),
+);
 };

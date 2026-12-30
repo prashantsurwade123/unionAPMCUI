@@ -11,7 +11,8 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 import ApmcSelect from "../components/ApmcSelect";
 import { useAuth } from "../auth/AuthContext";
-import { collectionRequest, formatPaymentAmount } from "./paymentCollectionsApi";
+import { ReceiptPreview } from "./PrintPaymentReceipt";
+import { collectionRequest } from "./paymentCollectionsApi";
 
 const amountPattern = /^\d{1,17}(\.\d{1,2})?$/;
 
@@ -76,7 +77,12 @@ function EmployeePeriodDialog({ employee, individual, onApply, onClose }) {
   </Dialog>;
 }
 
-export default function Payment({ receiptPath = "/payment/receipts", committee }) {
+export default function Payment({ committee }) {
+  const [formKey, setFormKey] = useState(0);
+  return <PaymentForm key={formKey} committee={committee} onReset={() => setFormKey(key => key + 1)} />;
+}
+
+function PaymentForm({ committee, onReset }) {
   const { auth, refreshAccessToken } = useAuth();
   const session = useRef({ auth, refreshAccessToken });
   session.current = { auth, refreshAccessToken };
@@ -84,7 +90,7 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
   const [apmcId, setApmcId] = useState(committee?.apmcId ?? "");
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(apmcId !== "");
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [months, setMonths] = useState({ fromMonth: null, toMonth: null });
@@ -100,8 +106,9 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
   const submitting = useRef(false);
 
   useEffect(() => {
+    if (apmcId === "") return;
     const controller = new AbortController();
-    const query = apmcId === "" ? "?eligibleOnly=true" : `?apmcId=${encodeURIComponent(apmcId)}&eligibleOnly=true`;
+    const query = `?apmcId=${encodeURIComponent(apmcId)}&eligibleOnly=true`;
     collectionRequest("/members" + query, { signal: controller.signal }, session)
       .then((rows) => {
         if (!Array.isArray(rows)) throw new Error("The member list could not be read.");
@@ -123,7 +130,7 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
     setSaveError("");
     setReceipt(null);
     setLoadError("");
-    setLoading(true);
+    setLoading(target.value !== "");
     setApmcId(target.value);
   };
   const changeField = (event) => {
@@ -180,7 +187,7 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
 
   const submit = async (event) => {
     event.preventDefault();
-    if (submitting.current || !payments.length) return;
+    if (submitting.current || apmcId === "" || !payments.length) return;
     setSaveError("");
     setReceipt(null);
     const ineligible = members.find((member) => selected[member.memberId] !== undefined && beyondRetirement(member));
@@ -210,7 +217,7 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
         body: JSON.stringify({
           ...values,
           ...(usesShared && { fromMonth: months.fromMonth.format("YYYY-MM"), toMonth: months.toMonth.format("YYYY-MM") }),
-          apmcId: apmcId === "" ? null : String(apmcId),
+          apmcId: String(apmcId),
           modeNo: values.modeNo.trim() || null,
           modeDate: values.modeDate || null,
           remarks: values.remarks.trim() || null,
@@ -292,14 +299,16 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
         <Box>
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 1 }}>
             <Typography variant="h6" component="h2">सभासद / Members</Typography>
-            {!loading && !loadError && (
+            {apmcId !== "" && !loading && !loadError && (
               <Typography variant="body2" color="text.secondary">
                 {payments.length} selected of {members.length}
               </Typography>
             )}
           </Stack>
 
-          {loading ? <CircularProgress size={26} aria-label="Loading members" /> : loadError ? (
+          {apmcId === "" ? (
+            <Typography color="text.secondary">Select an APMC to view members.</Typography>
+          ) : loading ? <CircularProgress size={26} aria-label="Loading members" /> : loadError ? (
             <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => {
               setLoadError("");
               setLoading(true);
@@ -367,15 +376,6 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
         </Box>
 
         {saveError && <Alert severity="error">{saveError}</Alert>}
-        {receipt && (
-          <Alert severity="success" action={receiptPath &&
-            <Button color="inherit" size="small" href={`${receiptPath}?receiptId=${encodeURIComponent(receipt.receiptId)}`}>
-              पावती प्रिंट / Print receipt
-            </Button>
-          }>
-            Receipt #{receipt.receiptId} saved for {receipt.memberCount} member(s). Total {formatPaymentAmount(receipt.totalAmount)}.
-          </Alert>
-        )}
         <Box>
           <Button type="submit" variant="contained" color="secondary" startIcon={<PaymentsRoundedIcon />}
             disabled={saving || loading || !payments.length}>
@@ -383,6 +383,7 @@ export default function Payment({ receiptPath = "/payment/receipts", committee }
           </Button>
         </Box>
       </Stack>
+      {receipt && <ReceiptPreview row={receipt} session={session} justSaved onClose={onReset} />}
       {editor && <EmployeePeriodDialog employee={editor} individual={Boolean(selected[editor.id]?.period)}
         onApply={applyPeriod} onClose={() => setEditor(null)} />}
     </Paper>

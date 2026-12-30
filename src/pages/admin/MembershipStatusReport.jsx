@@ -7,7 +7,7 @@ import dayjs from "dayjs";
 import MemberManagement from "../MemberManagement";
 import { authenticatedFetch, responseError } from "../memberRequests";
 import ApmcSelect from "../../components/ApmcSelect";
-import { RetirementFilter, RetirementStatus } from "../../components/RetirementStatus";
+import { RetiredEmployeeFilter, RetirementFilter, RetirementStatus } from "../../components/RetirementStatus";
 import { useAuth } from "../../auth/AuthContext";
 
 const valueOf = (member, ...keys) => {
@@ -35,7 +35,11 @@ function membersFromResponse(data) {
 
 export default function MembershipStatusReport({ overview = false, postWise = false, pending = false, retirementReview = false }) {
   const { auth, refreshAccessToken } = useAuth();
-  const [members, setMembers] = useState([]);
+  const [loadedMembers, setMembers] = useState([]);
+  const [retiredOnly, setRetiredOnly] = useState(false);
+  const members = overview
+    ? loadedMembers.filter(member => (member.retirementStatus === "RETIRED") === retiredOnly)
+    : loadedMembers;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [selectedApmcId, setSelectedApmcId] = useState("");
@@ -49,9 +53,9 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
   const [page, setPage] = useState(0);
   const [hasNext, setHasNext] = useState(false);
   const [reload, setReload] = useState(0);
-  const title = retirementReview ? "निवृत्ती अहवाल / Retirement report" : pending ? "थकीत वर्गणी / Pending collections" : postWise ? "पदनिहाय सभासद अहवाल" : overview ? "सभासद आढावा" : "सभासद सक्रियता अहवाल";
+  const title = retirementReview ? "निवृत्ती अहवाल / Retirement report" : pending ? "थकीत वर्गणी / Pending collections" : postWise ? "पदनिहाय सभासद अहवाल" : overview ? "मेंबर रजिस्टर" : "सभासद सक्रियता अहवाल";
   const columns = overview
-    ? ["सभासद क्रमांक", "नाव", "Retirement status", "पद", "Edit", "हटवा"]
+    ? ["सभासद क्रमांक", "नाव", retiredOnly ? "Retirement status" : "Retirement Date", "पद", "Edit", "हटवा"]
     : postWise ? ["पद", "बाजार समिती", "सभासद क्रमांक", "नाव", "Retirement status"]
     : ["सभासद क्रमांक", "नाव", "Retirement status", "बाजार समिती", "पद", "नियुक्ती दिनांक", "मोबाईल क्रमांक"];
 
@@ -120,6 +124,9 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
         <Box sx={postWise ? {
           p: 2.5, display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(200px, 280px) minmax(240px, 460px)" },
           gap: 2,
+        } : overview ? {
+          p: 2.5, display: "flex", flexDirection: { xs: "column", md: "row" },
+          alignItems: "flex-start", gap: { xs: 1, md: 3 },
         } : { p: 2.5, maxWidth: 560 }}>
           {postWise && (
             <TextField select fullWidth size="small" label="पद" value={postId}
@@ -148,6 +155,7 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
               setSelectedApmc(event.target.apmc || null);
             }}
           />
+          {overview && <RetiredEmployeeFilter checked={retiredOnly} disabled={busy} onChange={setRetiredOnly} />}
           {postWise && !selectedApmcId && <Typography variant="body2" color="text.secondary" sx={{ gridColumn: "1 / -1" }}>
             सर्व बाजार समित्यांमधील सभासद दिसत आहेत.
           </Typography>}
@@ -175,7 +183,7 @@ export default function MembershipStatusReport({ overview = false, postWise = fa
                     </>}
                     <TableCell>{id || "—"}</TableCell>
                     <TableCell>{memberName(member)}</TableCell>
-                    <TableCell><RetirementStatus member={member} />{member.retirementIssue &&
+                    <TableCell><RetirementStatus member={member} hideLabel={overview && member.retirementStatus === "NOT_RETIRED"} />{member.retirementIssue &&
                       <Typography variant="caption" display="block">{member.retirementIssue}</Typography>}</TableCell>
                     {overview ? <>
                       <TableCell>{valueOf(member, "postName", "role") || "—"}</TableCell>

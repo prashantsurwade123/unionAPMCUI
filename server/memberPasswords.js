@@ -2,7 +2,7 @@ const express = require('express');
 
 // Validate the caller with Keycloak; never authorize from browser-supplied roles
 // or an unverified decoded JWT. Dependencies are injected for isolated tests.
-module.exports = function memberPasswords({ http, baseUrl, realm, clientId, clientSecret, getAdminToken }) {
+module.exports = function memberPasswords({ http, memberApiUrl = 'http://localhost:8081', baseUrl, realm, clientId, clientSecret, getAdminToken }) {
   const router = express.Router();
   const realmUrl = `${baseUrl}/admin/realms/${encodeURIComponent(realm)}`;
   const options = (token) => ({ headers: { Authorization: `Bearer ${token}` }, timeout: 10000 });
@@ -27,7 +27,7 @@ module.exports = function memberPasswords({ http, baseUrl, realm, clientId, clie
           typeof password !== 'string' || !password.trim() || password.length > 1024) {
         return res.status(400).json({ message: 'Select an APMC and member, then enter a new password (up to 1024 characters).' });
       }
-      const { data: member } = await http.get(`http://localhost:8081/api/v1/members/${memberId}`, options(token));
+      const { data: member } = await http.get(`${memberApiUrl}/api/v1/members/${memberId}`, options(token));
       if (!member || String(member.apmcId) !== apmcId) {
         return res.status(404).json({ message: 'This member was not found in the selected APMC.' });
       }

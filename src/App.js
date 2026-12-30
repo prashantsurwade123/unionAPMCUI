@@ -77,7 +77,7 @@ export default function App() {
           <Route path="/admin/operator-registration" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="Operator registration"><OperatorRegistrationPage /></OperatorDashboard></RequireAuth>} />
           <Route path="/admin/users" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="Operator register (Edit/Delete)"><OperatorManagementPage /></OperatorDashboard></RequireAuth>} />
           <Route path="/admin/member-registration" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="Member registration" fullWidth><RegistrationForm embedded /></OperatorDashboard></RequireAuth>} />
-          <Route path="/admin/payment-collection" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="Payment Collection"><Payment receiptPath="/admin/print-payment-receipt" /></OperatorDashboard></RequireAuth>} />
+          <Route path="/admin/payment-collection" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="Payment Collection"><Payment /></OperatorDashboard></RequireAuth>} />
           <Route path="/admin/print-payment-receipt" element={<RequireAuth allowedRole="APMC_Admin"><OperatorDashboard activeSection="पावती प्रिंट"><PrintPaymentReceipt /></OperatorDashboard></RequireAuth>} />
           <Route path="/payment/receipts" element={<RequireAuth allowedRole="APMC_Operator"><OperatorDashboard activeSection="पावती प्रिंट"><PrintPaymentReceipt /></OperatorDashboard></RequireAuth>} />
           <Route path="/admin/membership-status" element={<RequireAuth allowedRole="APMC_Admin"><MembershipStatusReport /></RequireAuth>} />

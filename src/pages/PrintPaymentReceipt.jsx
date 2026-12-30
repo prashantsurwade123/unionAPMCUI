@@ -55,8 +55,8 @@ function ReceiptDocument({ receipt, register }) {
     <article className="member-receipt-document" aria-label="Member payment receipt">
       <header className="member-receipt-header">
         <p>महाराष्ट्र राज्य बाजार समिती कर्मचारी संघ</p>
-        <h2>वार्षिक वर्गणी पावती</h2>
-        <p>Annual Membership Payment Receipt</p>
+        <h2>वर्गणी पावती</h2>
+        <p>Membership Payment Receipt</p>
       </header>
       <dl className="member-receipt-details">
         {details.filter(([, value]) => value).map(([label, value]) => (
@@ -76,7 +76,7 @@ function ReceiptDocument({ receipt, register }) {
         </tr></thead>
         <tbody>{receipt.payments.map((payment) => (
           <tr key={payment.paymentId}>
-            <td>{payment.memberId}</td><td>{memberName(payment)}<div aria-label="Current retirement status"><RetirementStatus member={payment} /></div></td>
+            <td>{payment.memberId}</td><td>{memberName(payment)}</td>
             <td>{payment.postName?.trim() || "पद नोंदलेले नाही"}</td>
             <td>{payment.apmcName?.trim() || payment.apmcId || "—"}</td>
             <td>{formatPaymentAmount(payment.amount)}</td>
@@ -89,7 +89,7 @@ function ReceiptDocument({ receipt, register }) {
   );
 }
 
-function ReceiptPreview({ row, register, session, onClose }) {
+export function ReceiptPreview({ row, register, session, onClose, justSaved = false }) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const { receiptId, paymentId } = row;
@@ -114,6 +114,12 @@ function ReceiptPreview({ row, register, session, onClose }) {
     setAttempt((previous) => previous + 1);
   };
   const receipt = result?.receipt;
+  useEffect(() => {
+    if (!justSaved || !receipt) return;
+    window.addEventListener("afterprint", onClose);
+    return () => window.removeEventListener("afterprint", onClose);
+  }, [justSaved, receipt, onClose]);
+
   return <>
     <Dialog
       open
@@ -137,6 +143,9 @@ function ReceiptPreview({ row, register, session, onClose }) {
         px: { xs: 1, sm: 3 },
         "& .member-receipt-document": { maxWidth: "none", border: 0, p: { xs: 1, sm: 2 } },
       }}>
+        {justSaved && <Alert severity="success">
+          Receipt #{receiptId} saved for {row.memberCount} member(s). Total {formatPaymentAmount(row.totalAmount)}.
+        </Alert>}
         {!result && <CircularProgress size={26} aria-label="Loading receipt details" />}
         {result?.error && <Alert severity="error" action={<Button color="inherit" onClick={retry}>Retry</Button>}>
           {result.error}

@@ -1,6 +1,6 @@
 const express = require("express");
 
-module.exports = function memberLoginStatus({ http, baseUrl, realm, clientId, clientSecret, getAdminToken }) {
+module.exports = function memberLoginStatus({ http, memberApiUrl = 'http://localhost:8081', baseUrl, realm, clientId, clientSecret, getAdminToken }) {
   const router = express.Router();
   const realmPath = "/realms/" + encodeURIComponent(realm);
   const usersUrl = baseUrl + "/admin" + realmPath + "/users";
@@ -28,7 +28,7 @@ module.exports = function memberLoginStatus({ http, baseUrl, realm, clientId, cl
         return res.status(400).json({ message: "Select a valid APMC and member." });
       }
       const { data: member } = await http.get(
-        `http://localhost:8081/api/v1/members/${memberId}`, options(token),
+        `${memberApiUrl}/api/v1/members/${memberId}`, options(token),
       );
       if (!member || String(member.apmcId) !== apmcId) {
         return res.status(404).json({ message: "This member was not found in the selected APMC." });

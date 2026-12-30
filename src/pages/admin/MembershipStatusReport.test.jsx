@@ -234,3 +234,31 @@ test("the overview lists only the selected APMC and loads the complete member be
     headers: { Authorization: "Bearer test-token" },
   }));
 }, 15000);
+
+test("Member Register toggles between regular and retired employees for the selected APMC", async () => {
+  global.fetch.mockImplementation(async url => response(url === "/api/apmcs" ? apmcs : [
+    { memberId: "7", memberNameEnglish: "Asha Patil", retirementStatus: "NOT_RETIRED" },
+    { memberId: "8", memberNameEnglish: "Ravi Shah", retirementStatus: "RETIRED" },
+    { memberId: "9", memberNameEnglish: "Priya", retirementStatus: "UNKNOWN" },
+  ]));
+  render(<MembershipStatusReport overview />);
+  const toggle = screen.getByRole("checkbox", { name: "Show Retired Employee" });
+  expect(toggle).not.toBeChecked();
+  const selector = screen.getByRole("combobox", { name: /APMC/ });
+  await waitFor(() => expect(selector).toBeEnabled());
+  fireEvent.keyDown(selector, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: /Pune Market Committee/ }));
+  expect(await screen.findByText("Asha Patil")).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Retirement Date" })).toBeInTheDocument();
+  expect(screen.queryByText("Not Retired")).not.toBeInTheDocument();
+  expect(screen.queryByText("Ravi Shah")).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(screen.getByRole("columnheader", { name: "Retirement status" })).toBeInTheDocument();
+  expect(screen.getByText("Ravi Shah")).toBeInTheDocument();
+  expect(screen.getByText("Retired")).toBeInTheDocument();
+  expect(screen.queryByText("Asha Patil")).not.toBeInTheDocument();
+  expect(screen.queryByText("Priya")).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(screen.getByText("Asha Patil")).toBeInTheDocument();
+  expect(screen.queryByText("Ravi Shah")).not.toBeInTheDocument();
+});

@@ -1,0 +1,6 @@
+*
+!package*.json
+!public/
+!src/
+!server/
+server/*.test.js

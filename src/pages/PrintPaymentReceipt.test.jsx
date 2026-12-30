@@ -26,6 +26,12 @@ test("prints one mixed-period receipt with each employee's name and dates above 
     const dialog = within(await screen.findByRole("dialog"));
     expect(await dialog.findByText("Asha (#1) · 01 Jan 2028 – 31 Jan 2028")).toBeInTheDocument();
     expect(dialog.getByText("Ravi (#2) · 01 Feb 2028 – 31 Mar 2028")).toBeInTheDocument();
+    for (const copy of screen.getAllByLabelText("Member payment receipt")) {
+      expect(within(copy).getByRole("heading", { name: "वर्गणी पावती" })).toBeInTheDocument();
+      expect(within(copy).getByText("Membership Payment Receipt")).toBeInTheDocument();
+      expect(within(copy).getByRole("cell", { name: "Asha" })).toHaveTextContent(/^Asha$/);
+      expect(within(copy).getByRole("cell", { name: "Ravi" })).toHaveTextContent(/^Ravi$/);
+    }
     expect(document.querySelector(".receipt-print-sheet")).toHaveTextContent("₹500.00");
   } finally { global.fetch = originalFetch; }
 });

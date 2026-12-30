@@ -35,10 +35,11 @@ test("does not ask for username or password and requires the mobile number", () 
 
   const dialog = screen.getByRole("dialog");
   const alert = within(dialog).getByRole("alert");
+  expect(alert).toHaveTextContent("बाजार समिती निवडा.");
   expect(alert).toHaveTextContent("कृपया खालील माहिती दुरुस्त करा:");
   expect(alert).toHaveTextContent("मोबाईल क्रमांक आवश्यक आहे");
-  expect(alert).toHaveTextContent("पर्यायी मोबाईल क्रमांक आवश्यक आहे");
-  expect(alert).toHaveTextContent("ईमेल आवश्यक आहे");
+  expect(alert).not.toHaveTextContent("पर्यायी मोबाईल क्रमांक आवश्यक आहे");
+  expect(alert).not.toHaveTextContent("ईमेल आवश्यक आहे");
   expect(alert).not.toHaveTextContent("युजरनेम");
   expect(alert).not.toHaveTextContent("पासवर्ड");
   expect(alert).not.toHaveTextContent("कृपया खालील त्रुटी तपासा किंवा पुन्हा प्रयत्न करा.");
@@ -47,19 +48,21 @@ test("does not ask for username or password and requires the mobile number", () 
 test("shows the mobile number format error without username or password fields", () => {
   const { container } = render(<RegistrationForm />);
   fireEvent.change(container.querySelector('[name="mobile_no2"]'), { target: { value: "123" } });
+  fireEvent.change(container.querySelector('[name="email_id"]'), { target: { value: "bad-email" } });
   fireEvent.change(container.querySelector('[name="alternate_mobile_no"]'), { target: { value: "456" } });
 
   fireEvent.click(screen.getByRole("button", { name: "नोंदणी सबमिट करा" }));
 
   const dialog = screen.getByRole("dialog");
   const alert = within(dialog).getByRole("alert");
+  expect(alert).toHaveTextContent("योग्य ईमेल टाका");
   expect(alert).toHaveTextContent("10 अंकी मोबाईल क्रमांक टाका");
   expect(alert).toHaveTextContent("10 अंकी पर्यायी मोबाईल क्रमांक टाका");
   expect(container.querySelector('[name="username"]')).not.toBeInTheDocument();
   expect(container.querySelector('[name="password"]')).not.toBeInTheDocument();
 });
 
-test.each([false, true])("updates the profile without changing the password (new photo: %s)", async (uploadPhoto) => {
+test.each([[false, false], [true, false], [false, true]])("updates the profile (new photo: %s, clear contacts: %s)", async (uploadPhoto, clearContacts) => {
   const member = {
     member_id: 7,
     username: "member007",
@@ -87,7 +90,7 @@ test.each([false, true])("updates the profile without changing the password (new
     useAuth.mockReturnValue({ auth: { accessToken: "test-token" }, refreshAccessToken: jest.fn() });
     global.fetch = jest.fn().mockImplementation(async (url) => ({
       ok: true, status: 200, json: async () => url === "/api/v1/members/posts"
-        ? [{ postId: 4, marathiName: "लेखापाल", englishName: "Accountant" }] : { memberId: 7 },
+        ? [{ postId: 4, marathiName: "लेखापाल", englishName: "Accountant" }] : { memberId: 7, retirementStatus: "NOT_RETIRED", dor: "2042-03-31" },
     }));
     URL.createObjectURL = jest.fn(() => "blob:test-photo");
     URL.revokeObjectURL = jest.fn();
@@ -103,6 +106,14 @@ test.each([false, true])("updates the profile without changing the password (new
     expect(container.querySelector('[name="username"]')).not.toBeInTheDocument();
     expect(container.querySelector('[name="password"]')).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "पर्यायी मोबाईल क्रमांक" })).toBeChecked();
+    if (clearContacts) {
+      for (const field of ["alternate_mobile_no", "email_id"]) {
+        const input = container.querySelector('[name="' + field + '"]');
+        expect(input).not.toBeRequired();
+        fireEvent.change(input, { target: { value: "" } });
+      }
+      expect(screen.getByRole("radio", { name: "पर्यायी मोबाईल क्रमांक" })).toBeDisabled();
+    }
     if (uploadPhoto) fireEvent.click(screen.getByRole("radio", { name: "मुख्य मोबाईल क्रमांक" }));
     if (uploadPhoto) {
       const file = new File(["photo bytes"], "asha.png", { type: "image/png" });
@@ -111,6 +122,9 @@ test.each([false, true])("updates the profile without changing the password (new
     fireEvent.click(screen.getByRole("button", { name: "बदल जतन करा" }));
 
     await waitFor(() => expect(onUpdateSuccess).toHaveBeenCalled());
+    const confirmation = await screen.findByRole("dialog");
+    expect(confirmation).not.toHaveTextContent(/Not Retired/i);
+    expect(confirmation.querySelector("time")).toBeNull();
     expect(global.fetch).toHaveBeenCalledWith("/api/v1/members/7", expect.objectContaining({ method: "PUT" }));
     const payload = JSON.parse(global.fetch.mock.calls.find(([url]) => url === "/api/v1/members/7")[1].body);
     expect(payload).toEqual(expect.objectContaining({
@@ -121,8 +135,9 @@ test.each([false, true])("updates the profile without changing the password (new
       memberNameMarathi: "आशा पाटील",
       address: "Main Road",
       qualification: "Graduate",
-      alternateMobileNo: "9123456789",
-      whatsappMobilePreference: uploadPhoto ? "PRIMARY" : "ALTERNATE",
+      alternateMobileNo: clearContacts ? null : "9123456789",
+      emailId: clearContacts ? null : "asha@example.com",
+      whatsappMobilePreference: clearContacts ? "NONE" : uploadPhoto ? "PRIMARY" : "ALTERNATE",
     }));
     if (uploadPhoto) expect(payload.profilePhoto).toBe("data:image/png;base64,cGhvdG8gYnl0ZXM=");
     else expect(payload).not.toHaveProperty("profilePhoto");

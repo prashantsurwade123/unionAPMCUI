@@ -68,6 +68,7 @@ app.use('/api/admin/accounts', require('./accountRoles')({
   getAdminToken: getKeycloakAdminToken,
 }));
 app.use('/api/admin/members', require('./memberPasswords')({
+  memberApiUrl: MEMBER_API_URL,
   http: axios,
   baseUrl: KEYCLOAK_BASE_URL,
   realm: KEYCLOAK_REALM,
@@ -76,6 +77,7 @@ app.use('/api/admin/members', require('./memberPasswords')({
   getAdminToken: getKeycloakAdminToken,
 }));
 app.use('/api/admin/member-logins', require('./memberLoginStatus')({
+  memberApiUrl: MEMBER_API_URL,
   http: axios, baseUrl: KEYCLOAK_BASE_URL, realm: KEYCLOAK_REALM,
   clientId: KEYCLOAK_CLIENT_ID, clientSecret: KEYCLOAK_CLIENT_SECRET, getAdminToken: getKeycloakAdminToken,
 }));
@@ -208,6 +210,13 @@ app.use((error, req, res, next) => {
   }
   return next(error);
 });
+
+if (process.env.SERVE_UI === 'true') {
+  const root = require('node:path').resolve(__dirname, '../build');
+  app.use('/api', (req, res) => res.sendStatus(404));
+  app.use(express.static(root));
+  app.get('/{*path}', (req, res) => res.sendFile('index.html', { root }));
+}
 
 app.listen(PORT, () => {
   console.log(`Proxy server listening on http://localhost:${PORT}`);

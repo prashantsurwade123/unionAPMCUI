@@ -1,5 +1,5 @@
 import React from "react";
-import { MenuItem, TextField } from "@mui/material";
+import { Checkbox, FormControlLabel, MenuItem, TextField } from "@mui/material";
 import dayjs from "dayjs";
 
 const statuses = {
@@ -8,12 +8,18 @@ const statuses = {
   UNKNOWN: ["Unknown", "#714a04", "#fff0c2"],
 };
 
-export function RetirementStatus({ member }) {
+export function RetirementStatus({ member, hideLabel = false }) {
   const [label, color, background] = statuses[member.retirementStatus] || statuses.UNKNOWN;
   return <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-    <span style={{ color, background, borderRadius: 12, padding: "2px 8px", fontSize: 12, fontWeight: 600 }}>{label}</span>
+    {!hideLabel && <span style={{ color, background, borderRadius: 12, padding: "2px 8px", fontSize: 12, fontWeight: 600 }}>{label}</span>}
     {member.dor && <time dateTime={member.dor} title="Date of retirement">{dayjs(member.dor).format("DD-MMM-YYYY")}</time>}
   </span>;
+}
+
+export function RetiredEmployeeFilter({ checked, disabled, onChange }) {
+  return <FormControlLabel label="Show Retired Employee"
+    control={<Checkbox checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />}
+  />;
 }
 
 export function RetirementFilter({ value, onChange }) {

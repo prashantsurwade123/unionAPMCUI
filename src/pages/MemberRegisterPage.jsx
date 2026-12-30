@@ -5,7 +5,7 @@ import {
 } from "@mui/material";
 import { useAuth } from "../auth/AuthContext";
 import ApmcSelect from "../components/ApmcSelect";
-import { RetirementFilter, RetirementStatus } from "../components/RetirementStatus";
+import { RetiredEmployeeFilter, RetirementStatus } from "../components/RetirementStatus";
 import MemberManagement from "./MemberManagement";
 import { collectionRequest } from "./paymentCollectionsApi";
 
@@ -19,11 +19,11 @@ export default function MemberRegisterPage({ committee }) {
   const apmcId = committee?.apmcId || selectedApmcId;
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(0);
-  const [retirementStatus, setRetirementStatus] = useState("");
+  const [retiredOnly, setRetiredOnly] = useState(false);
   const [result, setResult] = useState(null);
   const lookup = `${apmcId}:${attempt}`;
   const current = result?.lookup === lookup ? result : null;
-  const rows = (current?.rows || []).filter((member) => !retirementStatus || member.retirementStatus === retirementStatus);
+  const rows = (current?.rows || []).filter((member) => committee || (member.retirementStatus === "RETIRED") === retiredOnly);
   const visiblePage = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
 
   useEffect(() => {
@@ -43,12 +43,12 @@ export default function MemberRegisterPage({ committee }) {
   const renderRegister = ({ busy, actionCells }) => <Stack spacing={2.5}>
         <Typography component="h1" variant="h4">Member Register</Typography>
         <Paper variant="outlined">
-          <Box sx={{ p: 2.5 }}>
+          <Box sx={{ p: 2.5, display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: "flex-start", gap: { xs: 1, md: 3 } }}>
             {committee ? <Typography>{committee.name}</Typography> : <ApmcSelect value={apmcId} disabled={busy} onChange={({ target }) => {
               setApmcId(String(target.value));
               setPage(0);
             }} />}
-            {!committee && <RetirementFilter value={retirementStatus} onChange={(status) => { setRetirementStatus(status); setPage(0); }} />}
+            {!committee && <RetiredEmployeeFilter checked={retiredOnly} disabled={busy} onChange={(checked) => { setRetiredOnly(checked); setPage(0); }} />}
           </Box>
           {!current && <Box sx={{ p: 2.5 }}><CircularProgress size={24} aria-label="Loading members" /></Box>}
           {current?.error && <Alert severity="error" action={<Button color="inherit" onClick={() => {
@@ -61,7 +61,7 @@ export default function MemberRegisterPage({ committee }) {
                   <TableHead><TableRow>
                     <TableCell>Member ID</TableCell><TableCell>Marathi name</TableCell>
                     <TableCell>English name</TableCell>
-                    {!committee && <><TableCell>APMC ID</TableCell><TableCell>Retirement status</TableCell></>}
+                    {!committee && <><TableCell>APMC ID</TableCell><TableCell>{retiredOnly ? "Retirement status" : "Retirement Date"}</TableCell></>}
                     <TableCell>Edit</TableCell><TableCell>Delete</TableCell>
                   </TableRow></TableHead>
                   <TableBody>
@@ -71,7 +71,7 @@ export default function MemberRegisterPage({ committee }) {
                         <TableCell>{member.memberNameMarathi || "—"}</TableCell>
                         <TableCell>{member.memberNameEnglish || "—"}</TableCell>
                         {!committee && <><TableCell>{member.apmcId || "—"}</TableCell>
-                          <TableCell><RetirementStatus member={member} /></TableCell></>}
+                          <TableCell><RetirementStatus member={member} hideLabel={member.retirementStatus === "NOT_RETIRED"} /></TableCell></>}
                         {actionCells(member.memberId, member.memberNameMarathi || member.memberNameEnglish || member.memberId, member.retirementStatus)}
                       </TableRow>
                     ))}

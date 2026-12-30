@@ -177,7 +177,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
   const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error' | null
   const [errorMessage, setErrorMessage] = useState("");
   const [confirmationOpen, setConfirmationOpen] = useState(false);
-  const [savedMember, setSavedMember] = useState(null);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
   const transliterationRequest = useRef(0);
@@ -248,6 +247,8 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === "alternate_mobile_no" && !value.trim() && prev.whatsapp_mobile_preference === "ALTERNATE"
+        ? { whatsapp_mobile_preference: "NONE" } : {}),
     }));
     setErrors((prev) => prev[name] ? { ...prev, [name]: "" } : prev);
   };
@@ -272,6 +273,8 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
 
   const validate = () => {
     const newErrors = {};
+    if (!String(formData.apmc_id ?? "").trim())
+      newErrors.apmc_id = "बाजार समिती निवडा.";
 
     if (!formData.member_name_english.trim())
       newErrors.member_name_english = "इंग्रजीत नाव आवश्यक आहे";
@@ -285,8 +288,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
     if (!formData.doj || !dayjs(formData.doj).isValid())
       newErrors.doj = "नियुक्ती दिनांक आवश्यक आहे";
 
-    if (!formData.email_id.trim()) newErrors.email_id = "ईमेल आवश्यक आहे";
-    else if (!/^\S+@\S+\.\S+$/.test(formData.email_id))
+    if (formData.email_id.trim() && !/^\S+@\S+\.\S+$/.test(formData.email_id.trim()))
       newErrors.email_id = "योग्य ईमेल टाका";
 
     if (!formData.mobile_no2.trim())
@@ -294,9 +296,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
     else if (!/^\d{10}$/.test(formData.mobile_no2))
       newErrors.mobile_no2 = "10 अंकी मोबाईल क्रमांक टाका";
 
-    if (!formData.alternate_mobile_no.trim())
-      newErrors.alternate_mobile_no = "पर्यायी मोबाईल क्रमांक आवश्यक आहे";
-    else if (!/^\d{10}$/.test(formData.alternate_mobile_no))
+    if (formData.alternate_mobile_no.trim() && !/^\d{10}$/.test(formData.alternate_mobile_no.trim()))
       newErrors.alternate_mobile_no = "10 अंकी पर्यायी मोबाईल क्रमांक टाका";
 
     if (formData.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(formData.pan))
@@ -354,7 +354,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
         pan: formData.pan,
         aadharNo: formData.aadhar_no,
         mobileNo2: formData.mobile_no2,
-        alternateMobileNo: formData.alternate_mobile_no,
+        alternateMobileNo: formData.alternate_mobile_no.trim() || null,
         whatsappMobilePreference: formData.whatsapp_mobile_preference || undefined,
         apmcId: formData.apmc_id,
         payScale: formData.pay_scale,
@@ -365,7 +365,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
         uan: formData.uan,
         pfNo: formData.pf_no,
         pfBranchId: isSelectionMade(formData.pf_branch_id) ? Number(formData.pf_branch_id) : null,
-        emailId: formData.email_id,
+        emailId: formData.email_id.trim() || null,
         handicap: !!formData.handicap,
       };
 
@@ -418,7 +418,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
         throw new Error("नोंदणीची पुष्टी मिळाली नाही. पुन्हा प्रयत्न करण्यापूर्वी सभासद नोंदवही तपासा.");
       }
       setSubmitStatus("success");
-      setSavedMember(saved);
       setConfirmationOpen(true);
       if (memberToEdit) {
         onUpdateSuccess?.();
@@ -536,7 +535,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
             <Grid container spacing={3}>
               <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
                 {committee ? <TextField label="बाजार समिती" value={committee.name} fullWidth disabled /> :
-                  <ApmcSelect value={formData.apmc_id} onChange={handleChange} compact />}
+                  <ApmcSelect required validationError={errors.apmc_id} value={formData.apmc_id} onChange={handleChange} compact />}
               </Grid>
               <Grid size={12}>
                 <Alert severity="info">
@@ -953,7 +952,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
                 <TextField
                   size="small"
                   fullWidth
-                  required
                   label="पर्यायी मोबाईल क्रमांक"
                   name="alternate_mobile_no"
                   value={formData.alternate_mobile_no}
@@ -968,7 +966,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
                 <TextField
                   size="small"
                   fullWidth
-                  required
                   type="email"
                   label="ईमेल आयडी"
                   name="email_id"
@@ -984,7 +981,7 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
                   <RadioGroup row aria-labelledby={whatsappChoiceId} name="whatsapp_mobile_preference"
                     value={formData.whatsapp_mobile_preference} onChange={handleChange}>
                     <FormControlLabel value="PRIMARY" control={<Radio />} label="मुख्य मोबाईल क्रमांक" />
-                    <FormControlLabel value="ALTERNATE" control={<Radio />} label="पर्यायी मोबाईल क्रमांक" />
+                    <FormControlLabel value="ALTERNATE" disabled={!formData.alternate_mobile_no.trim()} control={<Radio />} label="पर्यायी मोबाईल क्रमांक" />
                     <FormControlLabel value="NONE" control={<Radio />} label="दोन्हीपैकी कोणताही नाही" />
                   </RadioGroup>
                   <FormHelperText>WhatsApp साठी वर दिलेल्या क्रमांकांपैकी एक निवडा.</FormHelperText>
@@ -1111,7 +1108,6 @@ export default function RegistrationForm({ embedded = false, memberToEdit = null
           </Typography>
         </Box>
         <DialogContent sx={{ px: 4, pt: 3, pb: 1 }}>
-          {savedMember?.retirementStatus && <RetirementStatus member={savedMember} />}
           <Typography color="text.primary" sx={{ fontSize: "1.05rem", lineHeight: 1.8 }}>
             {memberToEdit ? "सभासदाची अद्ययावत माहिती जतन करण्यात आली आहे." : "सदस्याची माहिती यशस्वीरीत्या नोंदवण्यात आली आहे."}
           </Typography>

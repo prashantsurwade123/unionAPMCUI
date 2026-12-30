@@ -3,10 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Payment from "./Payment";
 import { useAuth } from "../auth/AuthContext";
 
+jest.mock("react-router-dom", () => ({ useSearchParams: jest.fn() }));
 jest.mock("../auth/AuthContext", () => ({ useAuth: jest.fn() }));
 
 const originalFetch = global.fetch;
 afterEach(() => {
+  jest.restoreAllMocks();
   global.fetch = originalFetch;
 });
 
@@ -46,6 +48,9 @@ test("keeps individual periods independent of the shared months and saves the am
   fireEvent.change(amount("Ravi (2)"), { target: { value: "375" } });
   fireEvent.click(screen.getByRole("button", { name: /Save receipt/ }));
   expect(await screen.findByText(/Receipt #55 saved/)).toHaveTextContent("₹675.00");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(await screen.findByRole("checkbox", { name: "Select all listed members" })).not.toBeChecked();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const [, req] = global.fetch.mock.calls.find(([, options]) => options.method === "POST");
   const year = new Date().getFullYear();
   expect(JSON.parse(req.body)).toMatchObject({
@@ -63,7 +68,7 @@ test("shows the duplicate-month warning and keeps the payment editable", async (
     return { ok: true, json: async () => url === "/api/apmcs" ? [] : [member] };
   });
 
-  render(<Payment />);
+  render(<Payment committee={{ apmcId: "101", name: "Pune" }} />);
   const member = await screen.findByRole("checkbox", { name: "Select आशा (1)" });
   fireEvent.click(member);
   for (const field of ["from", "to"]) {
@@ -91,17 +96,28 @@ test("filters members and saves one receipt for a range of months across years",
   global.fetch = jest.fn((url, options) => {
     if (url === "/api/apmcs") return respond([{ apmcId: 101, apmcName: "Pune", distNameMr: "पुणे" }]);
     if (options.method === "POST") return respond({ receiptId: "42", totalAmount: "750.50", memberCount: 2 });
+    if (url.endsWith("/receipts?receiptId=42")) return respond(members.slice(0, 2).map((member, i) => ({
+      ...member, receiptId: "42", paymentId: String(i), amount: i ? "600.00" : "150.50",
+    })));
     return respond(url.includes("apmcId=101") ? members.slice(0, 2) : members);
   });
 
   render(<Payment />);
-  expect(await screen.findByText("Ajay")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Select Ajay (3)" }));
+  const memberRequests = () => global.fetch.mock.calls.map(([url]) => url).filter(url => url.includes("/members?"));
+  expect(memberRequests()).toEqual([]);
   const filter = screen.getByRole("combobox", { name: /APMC/ });
   await waitFor(() => expect(filter).toBeEnabled());
   fireEvent.keyDown(filter, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: /Pune/ }));
 
+  await screen.findByText("Asha");
+  const scopedUrl = "/api/v1/payment-collections/members?apmcId=101&eligibleOnly=true";
+  expect(memberRequests()).toEqual([scopedUrl]);
+  fireEvent.change(filter, { target: { value: "" } });
+  expect(screen.queryByText("Asha")).not.toBeInTheDocument();
+  expect(memberRequests()).toEqual([scopedUrl]);
+  fireEvent.keyDown(filter, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: /Pune/ }));
   const asha = await screen.findByRole("checkbox", { name: "Select Asha (1)" });
   expect(screen.getByRole("columnheader", { name: "पद / Post" })).toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "APMC ID" })).not.toBeInTheDocument();
@@ -142,8 +158,16 @@ test("filters members and saves one receipt for a range of months across years",
   fireEvent.click(screen.getByRole("button", { name: /Save receipt/ }));
 
   expect(await screen.findByText(/Receipt #42 saved/)).toHaveTextContent("₹750.50");
-  expect(screen.getByRole("link", { name: /Print receipt/ }))
-    .toHaveAttribute("href", "/payment/receipts?receiptId=42");
+  const print = jest.spyOn(window, "print").mockImplementation(() => {});
+  const button = await screen.findByRole("button", { name: /Print receipt/ });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  expect(print).toHaveBeenCalledTimes(1);
+  fireEvent(window, new Event("afterprint"));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByText(/Select an APMC to view members/)).toBeInTheDocument();
+  expect(memberRequests()).toEqual([scopedUrl, scopedUrl]);
+  expect(screen.getByRole("button", { name: /Save receipt/ })).toBeDisabled();
   const [url, options] = global.fetch.mock.calls.find(([, request]) => request.method === "POST");
   expect(url).toBe("/api/v1/payment-collections");
   expect(options.headers.Authorization).toBe("Bearer test-token");
@@ -151,5 +175,5 @@ test("filters members and saves one receipt for a range of months across years",
     apmcId: "101", fromMonth: `${year}-12`, toMonth: `${endYear}-02`, receiptDate: `${year}-12-03`,
     payments: [{ memberId: "1", amount: "150.50" }, { memberId: "2", amount: "600" }],
   });
-  expect(asha).not.toBeChecked();
+  expect(screen.queryByText("Asha")).not.toBeInTheDocument();
 }, 30000);

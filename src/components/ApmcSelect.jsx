@@ -32,7 +32,7 @@ export function normalizeApmcs(payload) {
     || apmcCollator.compare(a.id, b.id));
 }
 
-export default function ApmcSelect({ value, onChange, disabled = false, compact = false }) {
+export default function ApmcSelect({ value, onChange, disabled = false, compact = false, required = false, validationError = "" }) {
   const { auth, refreshAccessToken } = useAuth();
   const session = useRef({ auth, refreshAccessToken });
   session.current = { auth, refreshAccessToken };
@@ -87,8 +87,8 @@ export default function ApmcSelect({ value, onChange, disabled = false, compact 
         listbox: { sx: { maxHeight: compact ? 160 : 200, p: 0.25, "& .MuiAutocomplete-option": { fontSize: 13, lineHeight: 1.5, minHeight: compact ? 32 : 40, borderRadius: 1, whiteSpace: "normal", overflowWrap: "anywhere" } } },
         paper: { sx: { mt: 0.5, border: "1px solid", borderColor: "divider", boxShadow: "0 8px 24px rgba(24,61,54,.12)" } },
       }}
-      renderInput={(params) => <TextField {...params} label="बाजार समिती (APMC)" placeholder="नाव किंवा आयडी शोधा…" error={error}
-        helperText={loading ? "बाजार समिती यादी येत आहे…" : error ? "यादी मिळाली नाही. पुन्हा प्रयत्न करा." : !options.length ? "बाजार समितीची नोंद उपलब्ध नाही." : "नाव किंवा आयडी टाइप करून शोधा."}
+      renderInput={(params) => <TextField {...params} required={required} label="बाजार समिती (APMC)" placeholder="नाव किंवा आयडी शोधा…" error={error || Boolean(validationError)}
+        helperText={validationError || (loading ? "बाजार समिती यादी येत आहे…" : error ? "यादी मिळाली नाही. पुन्हा प्रयत्न करा." : !options.length ? "बाजार समितीची नोंद उपलब्ध नाही." : "नाव किंवा आयडी टाइप करून शोधा.")}
         sx={{ "& .MuiInputBase-root": { fontSize: 14, minHeight: compact ? 40 : 38 }, "& .MuiAutocomplete-inputRoot.MuiOutlinedInput-root": { py: 0.25 }, "& input": { textOverflow: "ellipsis" }, "& .MuiFormHelperText-root": { fontSize: 11, mt: 0.5 } }}
       />}
     />

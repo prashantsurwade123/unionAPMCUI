@@ -141,7 +141,7 @@ test("Admin menu opens the member register from its group", () => {
     </Routes></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Member" }));
     fireEvent.click(screen.getByRole("link", { name: "Member Register (Edit/Delete)" }));
-    expect(screen.getByRole("heading", { level: 1, name: "सभासद आढावा" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "मेंबर रजिस्टर" })).toBeInTheDocument();
     expect(screen.getByText("सभासद पाहण्यासाठी बाजार समिती निवडा.")).toBeInTheDocument();
   } finally {
     global.fetch = originalFetch;
